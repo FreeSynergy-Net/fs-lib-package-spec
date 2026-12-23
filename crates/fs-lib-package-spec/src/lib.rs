@@ -1,34 +1,218 @@
 //! The description of ONE package, shared by the writers of the package file formats.
 //!
-//! Pattern: Value Object (the spec) and Strategy (one trait, [`PackageFormat`]: the container a finished [`PackageSpec`] is written
-//! into). The spec says WHAT is in the package (files, links, relations, what it replaces); a format only decides the FILE. This
-//! crate holds data and one trait: no file format, no signing (signing is the release step), no network, no file read.
+//! Pattern: Value Object (parse, don't validate). The spec says WHAT is in the package (files, links, relations, what it replaces);
+//! a format crate only decides the FILE. This crate holds the description only: no writer, no signing (signing is the release step), no
+//! install logic, no network, no file read. A file or link is built through a constructor that refuses what a package must never do
+//! (setuid and writable modes, a place outside plain absolute paths, a temporary/device/run place, a link that climbs). There is no
+//! scriptlet field: adding one needs a security entry for this crate first.
 //!
 //! Written with AI help (Claude Sonnet 5.5). Moved out of `fs-blueprint` (`rpm_spec.rs`, `package_format.rs`) as the first step of
 //! the restructuring wave; the old name `RpmSpec` is retired.
 
-use std::path::{Path, PathBuf};
+use std::fmt;
 
-/// A file or a folder of the package, with its place on the target system.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct SpecFile {
-    /// The absolute place on the target system.
-    pub dest: String,
-    /// The content; `None` makes a folder.
-    pub bytes: Option<Vec<u8>>,
-    /// The permission bits.
-    pub mode: u16,
-    /// A configuration file: an edit of the user is kept on update.
-    pub config: bool,
+/// Places a package never installs into: temporary, device, run and kernel-view places (the same floor as the places of `fs-kernel-os`).
+const FORBIDDEN_PLACES: [&str; 8] = [
+    "/tmp",
+    "/var/tmp",
+    "/dev",
+    "/run",
+    "/var/run",
+    "/proc",
+    "/sys",
+    "/var/lock",
+];
+
+/// The links that may point OUT of the package's own files: written out here, one place. A command link `/usr/bin/<command>` points at
+/// the starter, which another package owns.
+pub const EXTERNAL_LINK_TARGETS: [&str; 1] = ["/usr/bin/fs-starter"];
+
+/// The longest place or name this description accepts.
+const PLACE_MAX: usize = 1024;
+
+/// Why a description or a part of it was refused. Nothing is built from a refused part.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum SpecRefusal {
+    /// The place is not an absolute path of plain parts (empty part, `.`, `..`, NUL, too long).
+    BadPlace,
+    /// The place lies in a temporary, device, run or kernel-view place.
+    ForbiddenPlace,
+    /// The mode has a setuid, setgid or sticky bit, or can be written by the group or others, or is more than the permission bits.
+    BadMode,
+    /// A link target is not a relative path of plain parts (it climbs, is absolute, empty, or has NUL).
+    BadLinkTarget,
+    /// A link leads out of the package's own files and is not on the written-out list.
+    LinkLeavesThePackage,
+    /// Two parts claim the same place, or a part lies below a file or a link of the package.
+    Clash,
 }
 
-/// A symbolic link of the package: `dest` points at `target` (a target without `/` lies beside the link).
+impl fmt::Display for SpecRefusal {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            Self::BadPlace => "the place is not an absolute path of plain parts",
+            Self::ForbiddenPlace => {
+                "a package never installs into a temporary, device, run or kernel-view place"
+            }
+            Self::BadMode => {
+                "the mode must hold only the permission bits and be writable by the owner alone"
+            }
+            Self::BadLinkTarget => "a link target must be a relative path of plain parts",
+            Self::LinkLeavesThePackage => {
+                "a link must point at a file of the package (or one on the written-out list)"
+            }
+            Self::Clash => "two parts claim the same place",
+        })
+    }
+}
+
+impl std::error::Error for SpecRefusal {}
+
+/// The parts of an absolute place, or why it is refused.
+fn place_parts(place: &str) -> Result<Vec<&str>, SpecRefusal> {
+    let Some(rest) = place.strip_prefix('/') else {
+        return Err(SpecRefusal::BadPlace);
+    };
+    if place.len() > PLACE_MAX || place.contains('\0') || rest.is_empty() {
+        return Err(SpecRefusal::BadPlace);
+    }
+    let parts: Vec<&str> = rest.split('/').collect();
+    if parts
+        .iter()
+        .any(|p| p.is_empty() || *p == "." || *p == "..")
+    {
+        return Err(SpecRefusal::BadPlace);
+    }
+    if FORBIDDEN_PLACES
+        .iter()
+        .any(|f| place == *f || place.starts_with(&format!("{f}/")))
+    {
+        return Err(SpecRefusal::ForbiddenPlace);
+    }
+    Ok(parts)
+}
+
+/// Only the permission bits, and nothing a group or others can write. Setuid, setgid and sticky are refused: a package installs as root.
+fn plain_mode(mode: u16) -> Result<u16, SpecRefusal> {
+    if mode & 0o7000 != 0 || mode & 0o022 != 0 || mode > 0o777 {
+        Err(SpecRefusal::BadMode)
+    } else {
+        Ok(mode)
+    }
+}
+
+/// A regular file or a folder of the package, with its place on the target system. Owner and group are root (there is no field for a
+/// free name). Only regular files, folders and symbolic links exist here: no device node, no fifo, no hard link can be described.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SpecFile {
+    dest: String,
+    bytes: Option<Vec<u8>>,
+    mode: u16,
+    config: bool,
+}
+
+impl SpecFile {
+    /// A regular file.
+    ///
+    /// # Errors
+    /// [`SpecRefusal`] for a place or a mode the floor refuses.
+    pub fn file(dest: &str, bytes: Vec<u8>, mode: u16, config: bool) -> Result<Self, SpecRefusal> {
+        place_parts(dest)?;
+        Ok(Self {
+            dest: dest.to_owned(),
+            bytes: Some(bytes),
+            mode: plain_mode(mode)?,
+            config,
+        })
+    }
+
+    /// A folder.
+    ///
+    /// # Errors
+    /// [`SpecRefusal`] for a place or a mode the floor refuses.
+    pub fn dir(dest: &str, mode: u16) -> Result<Self, SpecRefusal> {
+        place_parts(dest)?;
+        Ok(Self {
+            dest: dest.to_owned(),
+            bytes: None,
+            mode: plain_mode(mode)?,
+            config: false,
+        })
+    }
+
+    /// The place on the target system.
+    #[must_use]
+    pub fn dest(&self) -> &str {
+        &self.dest
+    }
+
+    /// The content; `None` for a folder.
+    #[must_use]
+    pub fn bytes(&self) -> Option<&[u8]> {
+        self.bytes.as_deref()
+    }
+
+    /// The permission bits.
+    #[must_use]
+    pub fn mode(&self) -> u16 {
+        self.mode
+    }
+
+    /// A configuration file: an edit of the user is kept on update.
+    #[must_use]
+    pub fn config(&self) -> bool {
+        self.config
+    }
+}
+
+/// A symbolic link of the package: `dest` points at `target`, a RELATIVE path of plain parts (a target without `/` lies beside the link).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Link {
+    dest: String,
+    target: String,
+}
+
+impl Link {
+    /// A link.
+    ///
+    /// # Errors
+    /// [`SpecRefusal`] for a place the floor refuses, or a target that is not a relative path of plain parts.
+    pub fn new(dest: &str, target: &str) -> Result<Self, SpecRefusal> {
+        place_parts(dest)?;
+        let plain = !target.is_empty()
+            && target.len() <= PLACE_MAX
+            && !target.contains('\0')
+            && !target.starts_with('/')
+            && target
+                .split('/')
+                .all(|p| !p.is_empty() && p != "." && p != "..");
+        if !plain {
+            return Err(SpecRefusal::BadLinkTarget);
+        }
+        Ok(Self {
+            dest: dest.to_owned(),
+            target: target.to_owned(),
+        })
+    }
+
     /// The place of the link.
-    pub dest: String,
-    /// What it points at.
-    pub target: String,
+    #[must_use]
+    pub fn dest(&self) -> &str {
+        &self.dest
+    }
+
+    /// What it points at (relative).
+    #[must_use]
+    pub fn target(&self) -> &str {
+        &self.target
+    }
+
+    /// The absolute place the target resolves to (below the folder of the link).
+    fn resolved(&self) -> String {
+        let folder = self.dest.rsplit_once('/').map_or("", |(f, _)| f);
+        format!("{folder}/{}", self.target)
+    }
 }
 
 /// How a package depends on another: `Requires` (must be there) or `Recommends` (installed by default, may be left out).
@@ -95,18 +279,45 @@ pub struct PackageSpec {
     pub obsoletes: Vec<Obsolete>,
     /// A package that cannot be installed beside this one (both own the same files).
     pub conflicts: Vec<String>,
-    /// Seconds since 1970 for a reproducible package (`SOURCE_DATE_EPOCH`); `None` = now.
-    pub source_date: Option<u32>,
+    /// Seconds since 1970 for a reproducible package (`SOURCE_DATE_EPOCH`). Always given: a writer never reads a clock, so it compiles
+    /// for `wasm32-unknown-unknown` and the same description gives the same bytes.
+    pub source_date: u32,
 }
 
-/// Pattern: Strategy - writes the package described by a [`PackageSpec`] as one file of a container format.
-pub trait PackageFormat {
-    /// The word of the format as the command line and the messages say it (`rpm`, `deb`).
-    fn word(&self) -> &'static str;
-
-    /// Writes the package into `dir` (made when missing) and returns the path of the file. Never signs.
+impl PackageSpec {
+    /// The checks over the whole description, which the writers call first: no two parts on one place, nothing below a file or a link, and
+    /// every link points at a part of the package (or is on [`EXTERNAL_LINK_TARGETS`]).
     ///
     /// # Errors
-    /// A text when a value is not allowed in the format or the file cannot be written.
-    fn write_into(&self, spec: &PackageSpec, dir: &Path) -> Result<PathBuf, String>;
+    /// [`SpecRefusal::Clash`] or [`SpecRefusal::LinkLeavesThePackage`].
+    pub fn check(&self) -> Result<(), SpecRefusal> {
+        let mut places: Vec<(&str, bool)> = Vec::new();
+        for f in &self.files {
+            places.push((f.dest(), f.bytes().is_none()));
+        }
+        for l in &self.links {
+            places.push((l.dest(), false));
+        }
+        for (i, (one, _)) in places.iter().enumerate() {
+            for (j, (other, other_is_dir)) in places.iter().enumerate() {
+                if i == j {
+                    continue;
+                }
+                let below = one.starts_with(&format!("{other}/"));
+                if one == other || (below && !other_is_dir) {
+                    return Err(SpecRefusal::Clash);
+                }
+            }
+        }
+        for l in &self.links {
+            let there = l.resolved();
+            let own = places.iter().any(|(place, is_dir)| {
+                *place == there || (*is_dir && there.starts_with(&format!("{place}/")))
+            });
+            if !own && !EXTERNAL_LINK_TARGETS.contains(&there.as_str()) {
+                return Err(SpecRefusal::LinkLeavesThePackage);
+            }
+        }
+        Ok(())
+    }
 }
