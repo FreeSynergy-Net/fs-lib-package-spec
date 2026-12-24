@@ -100,7 +100,7 @@ impl Link {
         })
     }
 
-    /// A link whose target is an ABSOLUTE place: only one below the module service folder (`/usr/libexec/freesynergy/modules/<m>/<file>`),
+    /// A link whose target is an ABSOLUTE place: only one below the kernel service folder (`/usr/libexec/freesynergy/kernel/<k>/<file>`),
     /// the command link of a kernel package into its own service folder. `PackageSpec::check` still requires that the target is a file
     /// of the package itself and that the kind's row takes the link.
     ///
@@ -110,7 +110,7 @@ impl Link {
         place_parts(dest)?;
         place_parts(target).map_err(|_| SpecRefusal::BadLinkTarget)?;
         let below = target
-            .strip_prefix(crate::layout::MODULES_LIBEXEC)
+            .strip_prefix(crate::layout::KERNEL_LIBEXEC)
             .and_then(|rest| rest.strip_prefix('/'))
             .is_some_and(|rest| rest.contains('/'));
         if !below {

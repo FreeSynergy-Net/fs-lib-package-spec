@@ -14,7 +14,7 @@ pub const EXTRA_BINARY_MAX_LEN: usize = 48;
 pub enum ExtraBinaryRefusal {
     /// The row has no service (only the module and kernel service rows may carry extra binaries).
     NotAllowed,
-    /// The package name is not `fs-module-<x>` or `fs-kernel-<x>`, so it has no stem.
+    /// The package name is not the prefix of its kind, so it has no stem.
     NoStem,
     /// The name does not start with the stem of the package and `-` (`fs-capture-take` for `fs-module-capture`): the libexec folder is
     /// shared across packages, so a name must never be another package's.
@@ -31,13 +31,17 @@ pub enum ExtraBinaryRefusal {
     ListAndFilesDiffer,
 }
 
-/// The stem of a package: `fs-module-capture` and `fs-kernel-capture` give `fs-capture`.
-fn stem(package: &str) -> Option<String> {
-    package
-        .strip_prefix("fs-module-")
-        .or_else(|| package.strip_prefix("fs-kernel-"))
-        .filter(|rest| !rest.is_empty())
-        .map(|rest| format!("fs-{rest}"))
+/// The stem of a package: `fs-module-capture` gives `fs-capture`; a kernel package keeps its whole name (`fs-kernel-capture`), so a
+/// kernel part and a module of the same rest never share a stem.
+fn stem(prefix: &str, package: &str) -> Option<String> {
+    let rest = package
+        .strip_prefix(prefix)
+        .filter(|rest| !rest.is_empty())?;
+    Some(if prefix == "fs-module-" {
+        format!("fs-{rest}")
+    } else {
+        package.to_owned()
+    })
 }
 
 impl InstallRow {
@@ -58,7 +62,7 @@ impl InstallRow {
         if self.libexec.is_none() || self.own.is_empty() {
             return Err(ExtraBinaryRefusal::NotAllowed);
         }
-        let stem = stem(package).ok_or(ExtraBinaryRefusal::NoStem)?;
+        let stem = stem(self.prefix, package).ok_or(ExtraBinaryRefusal::NoStem)?;
         if names.len() > MAX_EXTRA_BINARIES {
             return Err(ExtraBinaryRefusal::TooMany);
         }

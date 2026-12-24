@@ -14,6 +14,10 @@ pub const PROGRAMS_SHARE: &str = "/usr/share/freesynergy/programs";
 pub const MODULES_SHARE: &str = "/usr/share/freesynergy/modules";
 /// The folder of the module services.
 pub const MODULES_LIBEXEC: &str = "/usr/libexec/freesynergy/modules";
+/// The shared files of the kernel packages (their own folder: a kernel part and a module of the same name never meet).
+pub const KERNEL_SHARE: &str = "/usr/share/freesynergy/kernel";
+/// The folder of the kernel services.
+pub const KERNEL_LIBEXEC: &str = "/usr/libexec/freesynergy/kernel";
 /// The folder of the frontends of the programs.
 pub const FRONTENDS_SHARE: &str = "/usr/share/freesynergy/frontends";
 /// The folder of the operators (signed data).
@@ -131,11 +135,20 @@ const MODULE: InstallRow = InstallRow {
     licence_dir: false,
 };
 
-/// A kernel package (the starter, the object host) is a service like a module, and may also put LINKS (never a file) into `/usr/bin`,
+/// A kernel package (the starter, the object host) is a service like a module in a folder of its own (`kernel/<name>/`, so a kernel
+/// part and a module with the same name never meet), and may also put LINKS (never a file) into `/usr/bin`,
 /// each named like the package and pointing into its own libexec folder (see `PackageSpec::check`).
 const KERNEL: InstallRow = InstallRow {
     prefix: "fs-kernel-",
+    share: Some(KERNEL_SHARE),
+    folders: &[
+        folder(KERNEL_SHARE, Inside::OwnNameWithMetainfo),
+        folder(KERNEL_LIBEXEC, Inside::OwnName),
+        folder(LICENSES, Inside::PackageName),
+        folder(CONFIG, Inside::Free),
+    ],
     link_folders: &[folder(COMMAND_LINKS, Inside::Free)],
+    libexec: Some(KERNEL_LIBEXEC),
     ..MODULE
 };
 

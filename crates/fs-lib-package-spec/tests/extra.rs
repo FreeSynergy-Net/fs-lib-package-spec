@@ -86,9 +86,15 @@ fn only_a_service_row_takes_extra_binaries() {
             continue;
         };
         let service = matches!(kind, PackageKind::Module | PackageKind::Kernel);
-        let names = vec!["fs-demo-take".to_string()];
+        let package = format!("{}demo", row.prefix);
+        let stem = if kind == PackageKind::Kernel {
+            package.clone()
+        } else {
+            "fs-demo".to_string()
+        };
+        let names = vec![format!("{stem}-take")];
         assert_eq!(
-            row.extra_binaries("fs-module-demo", &names).is_ok(),
+            row.extra_binaries(&package, &names).is_ok(),
             service,
             "{kind:?}"
         );
@@ -116,5 +122,24 @@ fn data_files_beside_the_service_are_free_but_every_executable_must_be_the_servi
     assert_eq!(
         module_with(&["fs-demo-take"], &[(TAKE, 0o755)]).check(),
         Err(SpecRefusal::ExtraBinary(Extra::ListAndFilesDiffer))
+    );
+}
+
+#[test]
+fn a_kernel_package_has_its_own_stem_and_its_own_service_folder() {
+    let service = "/usr/libexec/freesynergy/kernel/demo/service";
+    let take = "/usr/libexec/freesynergy/kernel/demo/fs-kernel-demo-take";
+    let mut kernel = with(
+        PackageKind::Kernel,
+        vec![file(service, 0o755), file(take, 0o755)],
+    );
+    kernel.name = "fs-kernel-demo".into();
+    kernel.extra_binaries = vec!["fs-kernel-demo-take".into()];
+    assert_eq!(kernel.check(), Ok(()));
+    // the module stem is no kernel stem
+    kernel.extra_binaries = vec!["fs-demo-take".into()];
+    assert_eq!(
+        kernel.check(),
+        Err(SpecRefusal::ExtraBinary(Extra::WrongStem))
     );
 }

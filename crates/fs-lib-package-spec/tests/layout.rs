@@ -26,6 +26,7 @@ fn one(kind: PackageKind, place: &str) -> Result<(), SpecRefusal> {
 }
 
 const SERVICE: &str = "/usr/libexec/freesynergy/modules/demo/service";
+const KERNEL_SERVICE: &str = "/usr/libexec/freesynergy/kernel/demo/service";
 
 #[test]
 fn library_and_tool_have_no_row_and_say_why() {
@@ -65,12 +66,15 @@ fn a_part_outside_the_folders_of_its_own_kind_is_refused_for_every_kind() {
     let programs = "/usr/share/freesynergy/programs/demo/a";
     let frontend = "/usr/share/freesynergy/frontends/demo/a";
     let modules = "/usr/share/freesynergy/modules/demo/a";
+    let kernel_share = "/usr/share/freesynergy/kernel/demo/a";
     let themes = "/usr/share/freesynergy/themes/demo/a";
     let sound = "/usr/share/sounds/freesynergy-s/a";
     let formats = "/usr/share/freesynergy/formats/demo/a";
     let data = |kind: &str| format!("/usr/share/freesynergy/{kind}/demo/a");
     let everything = [
         SERVICE,
+        KERNEL_SERVICE,
+        kernel_share,
         launcher,
         programs,
         frontend,
@@ -86,7 +90,10 @@ fn a_part_outside_the_folders_of_its_own_kind_is_refused_for_every_kind() {
             vec![programs.into(), frontend.into(), launcher.into()],
         ),
         (PackageKind::Module, vec![SERVICE.into(), modules.into()]),
-        (PackageKind::Kernel, vec![SERVICE.into(), modules.into()]),
+        (
+            PackageKind::Kernel,
+            vec![KERNEL_SERVICE.into(), kernel_share.into()],
+        ),
         (PackageKind::Operator, vec![data("operators")]),
         (PackageKind::Format, vec![formats.into()]),
         (PackageKind::Component, vec![data("components")]),
@@ -165,14 +172,19 @@ fn a_part_lies_in_the_folder_of_the_package_itself_never_in_another_ones_or_the_
 
 fn kernel(link_name: &str, target: &str) -> Result<(), SpecRefusal> {
     let link = Link::into_service_folder(link_name, target).unwrap();
-    named(PackageKind::Kernel, vec![file(SERVICE, 0o755)], vec![link]).check()
+    named(
+        PackageKind::Kernel,
+        vec![file(KERNEL_SERVICE, 0o755)],
+        vec![link],
+    )
+    .check()
 }
 
 #[test]
 fn a_command_link_is_named_like_the_package_and_a_kernel_link_points_into_its_own_service_folder() {
-    assert_eq!(kernel("/usr/bin/fs-kernel-demo", SERVICE), Ok(()));
+    assert_eq!(kernel("/usr/bin/fs-kernel-demo", KERNEL_SERVICE), Ok(()));
     assert_eq!(
-        kernel("/usr/bin/fs-other", SERVICE),
+        kernel("/usr/bin/fs-other", KERNEL_SERVICE),
         Err(SpecRefusal::OutsideKindFolders)
     );
     assert_eq!(
@@ -181,11 +193,16 @@ fn a_command_link_is_named_like_the_package_and_a_kernel_link_points_into_its_ow
     );
     let away = Link::into_service_folder(
         "/usr/bin/fs-kernel-demo",
-        "/usr/libexec/freesynergy/modules/other/service",
+        "/usr/libexec/freesynergy/kernel/other/service",
     )
     .unwrap();
     assert_eq!(
-        named(PackageKind::Kernel, vec![file(SERVICE, 0o755)], vec![away]).check(),
+        named(
+            PackageKind::Kernel,
+            vec![file(KERNEL_SERVICE, 0o755)],
+            vec![away]
+        )
+        .check(),
         Err(SpecRefusal::LinkLeavesThePackage)
     );
     // a program: exactly /usr/bin/<package>, never another command (not the starter)
@@ -205,11 +222,13 @@ fn a_command_link_is_named_like_the_package_and_a_kernel_link_points_into_its_ow
         Err(SpecRefusal::OutsideKindFolders)
     );
     // a module and a theme have no link folder at all
-    let link = Link::into_service_folder("/usr/bin/fs-module-demo", SERVICE).unwrap();
+    let link = Link::into_service_folder("/usr/bin/fs-module-demo", KERNEL_SERVICE).unwrap();
     for kind in [PackageKind::Module, PackageKind::Theme] {
-        assert_eq!(
-            named(kind, vec![file(SERVICE, 0o755)], vec![link.clone()]).check(),
-            Err(SpecRefusal::OutsideKindFolders),
+        // neither the link folder nor the kernel service folder reaches a module or a theme
+        assert!(
+            named(kind, vec![file(SERVICE, 0o755)], vec![link.clone()])
+                .check()
+                .is_err(),
             "{kind:?}"
         );
     }

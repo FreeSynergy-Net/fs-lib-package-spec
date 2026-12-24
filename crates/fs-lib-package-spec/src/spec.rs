@@ -2,7 +2,7 @@
 
 use crate::extra::ExtraBinaryRefusal;
 use crate::file::{Link, SpecFile};
-use crate::layout::{InstallRow, MODULES_LIBEXEC};
+use crate::layout::InstallRow;
 use crate::prefix::{CapabilityPrefix, MAX_PREFIXES, namespaces_place, namespaces_text};
 use crate::refusal::SpecRefusal;
 use crate::relation::{Obsolete, PackageKind, Req};
@@ -112,7 +112,9 @@ impl PackageSpec {
             // a link in /usr/bin is named exactly like the package (a program shadows no other command, not even the starter); a
             // kernel package's link also points into its own service folder (a module and every other kind has no link folder at all)
             if link.dest().starts_with("/usr/bin/") {
-                let own_service = link.resolved().starts_with(&format!("{MODULES_LIBEXEC}/"));
+                let own_service = row
+                    .libexec
+                    .is_some_and(|libexec| link.resolved().starts_with(&format!("{libexec}/")));
                 if link.dest() != command || (self.kind == PackageKind::Kernel && !own_service) {
                     return Err(SpecRefusal::OutsideKindFolders);
                 }
