@@ -19,12 +19,23 @@ pub const OPERATORS_SHARE: &str = "/usr/share/freesynergy/operators";
 pub const FORMATS_SHARE: &str = "/usr/share/freesynergy/formats";
 /// The folder of the components (signed data).
 pub const COMPONENTS_SHARE: &str = "/usr/share/freesynergy/components";
+/// The folder of the themes (signed data).
+pub const THEMES_SHARE: &str = "/usr/share/freesynergy/themes";
+
+const LICENSES: &str = "/usr/share/licenses";
+const COMMAND_LINKS: &str = "/usr/bin";
+const LAUNCHERS: &str = "/usr/share/applications";
+const CONFIG: &str = "/etc/freesynergy";
+const SOUNDS: &str = "/usr/share/sounds";
 
 /// The place of the files of one kind of package.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct InstallRow {
     /// The folder of the shared files; `None` where the entries of the package carry their whole place (a theme).
     pub share: Option<&'static str>,
+    /// EVERY folder a package of this kind may put a part into (a part lies strictly below one of them, and below the service folder
+    /// at least one folder deeper: the package's own). A part anywhere else is refused: the rows are a rule, not advice.
+    pub folders: &'static [&'static str],
     /// The folder of the service binary; `None` for a package without a service.
     pub libexec: Option<&'static str>,
     /// The file of the folder that is the program itself (`service`); empty for none.
@@ -48,6 +59,7 @@ pub struct NoInstallRow {
 
 const PROGRAM: InstallRow = InstallRow {
     share: Some(PROGRAMS_SHARE),
+    folders: &[PROGRAMS_SHARE, COMMAND_LINKS, LAUNCHERS, LICENSES, CONFIG],
     libexec: None,
     own: "",
     command_and_launcher: true,
@@ -57,6 +69,7 @@ const PROGRAM: InstallRow = InstallRow {
 
 const SERVICE: InstallRow = InstallRow {
     share: Some(MODULES_SHARE),
+    folders: &[MODULES_SHARE, MODULES_LIBEXEC, LICENSES, CONFIG],
     libexec: Some(MODULES_LIBEXEC),
     own: "service",
     command_and_launcher: false,
@@ -64,9 +77,10 @@ const SERVICE: InstallRow = InstallRow {
     licence_dir: false,
 };
 
-const fn data(share: &'static str) -> InstallRow {
+const fn data(share: &'static str, folders: &'static [&'static str]) -> InstallRow {
     InstallRow {
         share: Some(share),
+        folders,
         libexec: None,
         own: "",
         command_and_launcher: false,
@@ -76,7 +90,8 @@ const fn data(share: &'static str) -> InstallRow {
 }
 
 const THEME: InstallRow = InstallRow {
-    share: None,
+    share: Some(THEMES_SHARE),
+    folders: &[THEMES_SHARE, SOUNDS, LICENSES],
     libexec: None,
     own: "",
     command_and_launcher: false,
@@ -94,9 +109,9 @@ impl PackageKind {
             Self::Program => Ok(PROGRAM),
             // a kernel package (the starter, the object host) is a service like a module
             Self::Module | Self::Kernel => Ok(SERVICE),
-            Self::Operator => Ok(data(OPERATORS_SHARE)),
-            Self::Format => Ok(data(FORMATS_SHARE)),
-            Self::Component => Ok(data(COMPONENTS_SHARE)),
+            Self::Operator => Ok(data(OPERATORS_SHARE, &[OPERATORS_SHARE, LICENSES])),
+            Self::Format => Ok(data(FORMATS_SHARE, &[FORMATS_SHARE, LICENSES])),
+            Self::Component => Ok(data(COMPONENTS_SHARE, &[COMPONENTS_SHARE, LICENSES])),
             Self::Theme => Ok(THEME),
             Self::Library => Err(NoInstallRow {
                 kind: self,
@@ -106,11 +121,24 @@ impl PackageKind {
                 kind: self,
                 reason: "a tool runs in CI, it is never an end-user package",
             }),
-            #[allow(unreachable_patterns)]
-            _ => Err(NoInstallRow {
-                kind: self,
-                reason: "this kind has no install row yet",
-            }),
         }
+    }
+}
+
+impl InstallRow {
+    /// Whether a part of a package of this kind may lie at `place`: strictly below one of the [`folders`](Self::folders) of the row,
+    /// and below the service folder only inside a folder of the package's own (`modules/<module>/...`, never directly in the shared one).
+    #[must_use]
+    pub fn takes(&self, place: &str) -> bool {
+        self.folders.iter().any(|folder| {
+            let Some(rest) = place
+                .strip_prefix(folder)
+                .and_then(|rest| rest.strip_prefix('/'))
+            else {
+                return false;
+            };
+            let deep = self.libexec != Some(folder) || rest.contains('/');
+            !rest.is_empty() && deep
+        })
     }
 }

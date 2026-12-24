@@ -83,6 +83,26 @@ impl PackageSpec {
                 return Err(SpecRefusal::LinkLeavesThePackage);
             }
         }
+        self.check_kind_folders()
+    }
+
+    /// The rows are a rule: a kind without an install row is refused, and every file, folder and link lies inside the folders of the
+    /// row of the package's own kind (so a theme can never ship a module service or a command link).
+    fn check_kind_folders(&self) -> Result<(), SpecRefusal> {
+        let row = self
+            .kind
+            .install_row()
+            .map_err(|_| SpecRefusal::NoInstallRow)?;
+        let places = self
+            .files
+            .iter()
+            .map(SpecFile::dest)
+            .chain(self.links.iter().map(Link::dest));
+        for place in places {
+            if !row.takes(place) {
+                return Err(SpecRefusal::OutsideKindFolders);
+            }
+        }
         Ok(())
     }
 }

@@ -29,6 +29,11 @@ pub enum SpecRefusal {
     /// A capability prefix is not a lowercase word of 1 to 24 characters, there are more than eight, they are not sorted and unique, a
     /// package that is not a module declares one, or the declaration file is missing, differs from the list, or exists without one.
     BadPrefix,
+    /// The kind of the package has no install row (a library, a tool): it is never an end-user package.
+    NoInstallRow,
+    /// A part lies outside the folders of the row of the package's own kind (a theme shipping a module service, a data package shipping
+    /// a command link ...).
+    OutsideKindFolders,
 }
 
 impl fmt::Display for SpecRefusal {
@@ -55,6 +60,8 @@ impl fmt::Display for SpecRefusal {
             Self::BadText => {
                 "the summary, license, URL or description holds a control character, a line break, a character or a length that is not allowed"
             }
+            Self::NoInstallRow => "the kind of this package has no install row: it is never an end-user package",
+            Self::OutsideKindFolders => "a part lies outside the folders of the install row of the package's kind",
             Self::BadPrefix => {
                 "the capability prefixes must be sorted lowercase words, at most eight, only for a module, and match the namespaces.toml of the package"
             }
