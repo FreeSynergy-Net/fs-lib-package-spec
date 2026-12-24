@@ -14,7 +14,28 @@ pub const LEGACY_NAMES: [(&str, &str); 1] = [(
     "the capability the forms host provides (`Provides: freesynergy-form-source = 2`), so a program can require the host's form source",
 )];
 
+/// Packages of OTHER projects whose names also start with `fs-` (each with its reason). The prefix alone cannot tell them from ours, and
+/// the package manager removes an obsoleted package as root, so these names (and any `<name>-...` below them) are refused. A name is added
+/// here with a security row, whenever a foreign `fs-` package is found in a distribution. The prefix check stays the floor: this list only
+/// narrows it.
+pub const FOREIGN_FS_NAMES: [(&str, &str); 1] = [(
+    "fs-uae",
+    "the Amiga emulator of a distribution (`fs-uae`, `fs-uae-launcher`), not ours",
+)];
+
+fn foreign(name: &str) -> bool {
+    FOREIGN_FS_NAMES.iter().any(|(foreign, _)| {
+        name == *foreign
+            || name
+                .strip_prefix(foreign)
+                .is_some_and(|rest| rest.starts_with('-'))
+    })
+}
+
 fn ours(name: &str) -> Result<(), SpecRefusal> {
+    if foreign(name) {
+        return Err(SpecRefusal::NotOurName);
+    }
     if name.starts_with(OWNED_PREFIX) || LEGACY_NAMES.iter().any(|(legacy, _)| *legacy == name) {
         Ok(())
     } else {

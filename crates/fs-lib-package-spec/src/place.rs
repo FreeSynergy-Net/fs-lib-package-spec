@@ -1,5 +1,6 @@
 //! Pattern: Guard - The rules for one place (an absolute path of plain parts) and one mode, and for the characters a name must not hold.
 
+use crate::format_char::is_format_character;
 use crate::refusal::SpecRefusal;
 use crate::roots::INSTALL_ROOTS;
 
@@ -37,19 +38,10 @@ pub(crate) fn plain_mode(mode: u16) -> Result<u16, SpecRefusal> {
 }
 
 /// A character that must not reach a header, a control file, a spec text or an XML attribute: every control character (a line break and a
-/// tab included), and the invisible format characters that change how text is shown or break a line (the bidirectional marks and
-/// overrides, the zero-width marks, the line and paragraph separators, the byte order mark).
+/// tab included), and every invisible format character (the whole Unicode category `Cf`: the bidirectional marks and overrides, the
+/// zero-width marks, the soft hyphen, the byte order mark, the tag characters) and the line and paragraph separators.
 pub(crate) fn hostile(c: char) -> bool {
-    c.is_control()
-        || matches!(
-            c,
-            '\u{200B}'..='\u{200F}'
-                | '\u{2028}'..='\u{202E}'
-                | '\u{2060}'..='\u{2064}'
-                | '\u{2066}'..='\u{2069}'
-                | '\u{061C}'
-                | '\u{FEFF}'
-        )
+    c.is_control() || is_format_character(c)
 }
 
 /// A character a place or a link target must not hold: the hostile ones above, and the characters a text form of a package (an RPM

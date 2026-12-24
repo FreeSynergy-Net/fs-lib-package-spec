@@ -9,7 +9,9 @@
 //! Written with AI help (Claude Sonnet 5.5). Moved out of `fs-blueprint` (`rpm_spec.rs`, `package_format.rs`) as the first step of
 //! the restructuring wave; the old name `RpmSpec` is retired.
 
+mod checked;
 mod file;
+mod format_char;
 mod owned;
 mod place;
 mod refusal;
@@ -18,8 +20,10 @@ mod roots;
 mod spec;
 mod text;
 
+pub use checked::CheckedSpec;
 pub use file::{Link, SpecFile};
-pub use owned::{LEGACY_NAMES, OWNED_PREFIX};
+pub use format_char::is_format_character;
+pub use owned::{FOREIGN_FS_NAMES, LEGACY_NAMES, OWNED_PREFIX};
 pub use refusal::SpecRefusal;
 pub use relation::{Obsolete, PackageKind, Req, ReqKind};
 pub use roots::{EXTERNAL_LINK_TARGETS, INSTALL_ROOTS, InstallRoot};
