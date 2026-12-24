@@ -1,6 +1,7 @@
 //! Pattern: Value Object - The description of one package and the checks over the whole of it.
 
 use crate::file::{Link, SpecFile};
+use crate::layout::{ExtraBinaryRefusal, InstallRow, MODULES_LIBEXEC};
 use crate::prefix::{CapabilityPrefix, MAX_PREFIXES, namespaces_place, namespaces_text};
 use crate::refusal::SpecRefusal;
 use crate::relation::{Obsolete, PackageKind, Req};
@@ -45,6 +46,10 @@ pub struct PackageSpec {
     /// The capability prefixes a module declares, sorted, without a duplicate, at most [`MAX_PREFIXES`]. They travel as the file
     /// `namespaces.toml` of the module (see [`namespaces_place`], [`namespaces_text`]), which must be in `files` with exactly those bytes.
     pub capability_prefixes: Vec<CapabilityPrefix>,
+    /// The extra executables of a module or kernel package beside its service (`module.toml` `extra_binaries`, the only list): each a
+    /// file of the service folder, named with the stem of the package; list and files must match both ways (see
+    /// [`InstallRow::extra_binaries`]).
+    pub extra_binaries: Vec<String>,
 }
 
 impl PackageSpec {
@@ -93,15 +98,64 @@ impl PackageSpec {
             .kind
             .install_row()
             .map_err(|_| SpecRefusal::NoInstallRow)?;
-        let places = self
-            .files
-            .iter()
-            .map(SpecFile::dest)
-            .chain(self.links.iter().map(Link::dest));
-        for place in places {
-            if !row.takes(place) {
+        for file in &self.files {
+            if !row.takes(&self.name, file.dest(), file.bytes().is_none()) {
                 return Err(SpecRefusal::OutsideKindFolders);
             }
+        }
+        let command = format!("/usr/bin/{}", self.name);
+        for link in &self.links {
+            if !row.takes_link(&self.name, link.dest()) {
+                return Err(SpecRefusal::OutsideKindFolders);
+            }
+            // a kernel package may put exactly ONE kind of link into /usr/bin: named like the package, pointing into its own service
+            // folder (a module and every other kind has no link folder at all)
+            if self.kind == PackageKind::Kernel && link.dest().starts_with("/usr/bin/") {
+                let own_service = link.resolved().starts_with(&format!("{MODULES_LIBEXEC}/"));
+                if link.dest() != command || !own_service {
+                    return Err(SpecRefusal::OutsideKindFolders);
+                }
+            }
+        }
+        self.check_extra_binaries(&row)
+    }
+
+    /// The extra executables: the list is well formed, and the files of the service folder are exactly the service and the listed names.
+    fn check_extra_binaries(&self, row: &InstallRow) -> Result<(), SpecRefusal> {
+        row.extra_binaries(&self.name, &self.extra_binaries)
+            .map_err(SpecRefusal::ExtraBinary)?;
+        let Some(libexec) = row.libexec else {
+            return Ok(());
+        };
+        let own = format!("{}/", libexec);
+        let in_service_folder =
+            |dest: &str| dest.starts_with(&own) && dest[own.len()..].contains('/');
+        let mut seen = 0;
+        for file in self
+            .files
+            .iter()
+            .filter(|f| f.bytes().is_some() && in_service_folder(f.dest()))
+        {
+            let (folder, name) = file.dest().rsplit_once('/').unwrap_or(("", ""));
+            if name == row.own {
+                continue;
+            }
+            let listed = self.extra_binaries.iter().any(|n| n == name);
+            let same_folder = self
+                .files
+                .iter()
+                .any(|f| f.dest() == format!("{folder}/{}", row.own));
+            if !listed || !same_folder || file.mode() & 0o111 == 0 {
+                return Err(SpecRefusal::ExtraBinary(
+                    ExtraBinaryRefusal::ListAndFilesDiffer,
+                ));
+            }
+            seen += 1;
+        }
+        if seen != self.extra_binaries.len() {
+            return Err(SpecRefusal::ExtraBinary(
+                ExtraBinaryRefusal::ListAndFilesDiffer,
+            ));
         }
         Ok(())
     }

@@ -34,6 +34,8 @@ pub enum SpecRefusal {
     /// A part lies outside the folders of the row of the package's own kind (a theme shipping a module service, a data package shipping
     /// a command link ...).
     OutsideKindFolders,
+    /// The extra executables of a module or kernel package are refused (see [`ExtraBinaryRefusal`]).
+    ExtraBinary(crate::layout::ExtraBinaryRefusal),
 }
 
 impl fmt::Display for SpecRefusal {
@@ -61,6 +63,7 @@ impl fmt::Display for SpecRefusal {
                 "the summary, license, URL or description holds a control character, a line break, a character or a length that is not allowed"
             }
             Self::NoInstallRow => "the kind of this package has no install row: it is never an end-user package",
+            Self::ExtraBinary(_) => "the extra executables of the package are refused: names start with the stem of the package, at most four, and the list and the files of the service folder must match both ways",
             Self::OutsideKindFolders => "a part lies outside the folders of the install row of the package's kind",
             Self::BadPrefix => {
                 "the capability prefixes must be sorted lowercase words, at most eight, only for a module, and match the namespaces.toml of the package"

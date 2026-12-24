@@ -21,5 +21,6 @@ pub fn spec(files: Vec<SpecFile>, links: Vec<Link>) -> PackageSpec {
         source_date: 0,
         kind: PackageKind::Program,
         capability_prefixes: Vec::new(),
+        extra_binaries: Vec::new(),
     }
 }

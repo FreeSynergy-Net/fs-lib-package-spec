@@ -72,6 +72,8 @@ impl SpecFile {
 pub struct Link {
     dest: String,
     target: String,
+    /// The target is an absolute place of the package itself (a kernel package's command link into its own service folder).
+    absolute: bool,
 }
 
 impl Link {
@@ -94,6 +96,30 @@ impl Link {
         Ok(Self {
             dest: dest.to_owned(),
             target: target.to_owned(),
+            absolute: false,
+        })
+    }
+
+    /// A link whose target is an ABSOLUTE place: only one below the module service folder (`/usr/libexec/freesynergy/modules/<m>/<file>`),
+    /// the command link of a kernel package into its own service folder. `PackageSpec::check` still requires that the target is a file
+    /// of the package itself and that the kind's row takes the link.
+    ///
+    /// # Errors
+    /// [`SpecRefusal`] for a place the floor refuses, or a target that is not a plain place below the module service folder.
+    pub fn into_service_folder(dest: &str, target: &str) -> Result<Self, SpecRefusal> {
+        place_parts(dest)?;
+        place_parts(target).map_err(|_| SpecRefusal::BadLinkTarget)?;
+        let below = target
+            .strip_prefix(crate::layout::MODULES_LIBEXEC)
+            .and_then(|rest| rest.strip_prefix('/'))
+            .is_some_and(|rest| rest.contains('/'));
+        if !below {
+            return Err(SpecRefusal::BadLinkTarget);
+        }
+        Ok(Self {
+            dest: dest.to_owned(),
+            target: target.to_owned(),
+            absolute: true,
         })
     }
 
@@ -111,6 +137,9 @@ impl Link {
 
     /// The absolute place the target resolves to (below the folder of the link).
     pub(crate) fn resolved(&self) -> String {
+        if self.absolute {
+            return self.target.clone();
+        }
         let folder = self.dest.rsplit_once('/').map_or("", |(f, _)| f);
         format!("{folder}/{}", self.target)
     }

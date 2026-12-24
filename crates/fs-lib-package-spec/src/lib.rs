@@ -26,8 +26,9 @@ pub use checked::CheckedSpec;
 pub use file::{Link, SpecFile};
 pub use format_char::is_format_character;
 pub use layout::{
-    COMPONENTS_SHARE, FORMATS_SHARE, InstallRow, MODULES_LIBEXEC, MODULES_SHARE, NoInstallRow,
-    OPERATORS_SHARE, PROGRAMS_SHARE, THEMES_SHARE,
+    COMPONENTS_SHARE, EXTRA_BINARY_MAX_LEN, ExtraBinaryRefusal, FORMATS_SHARE, Folder, Inside,
+    InstallRow, MAX_EXTRA_BINARIES, MODULES_LIBEXEC, MODULES_SHARE, NoInstallRow, OPERATORS_SHARE,
+    PROGRAMS_SHARE, THEMES_SHARE,
 };
 pub use owned::{FOREIGN_FS_NAMES, LEGACY_NAMES, OWNED_PREFIX};
 pub use prefix::{
