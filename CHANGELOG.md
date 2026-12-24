@@ -2,6 +2,13 @@
 
 Version = tag.
 
+## 0.0.2
+
+Working version, only lightly tested, may change. Breaking inside 0.0.x: every writer sets the two new fields of `PackageSpec`.
+
+- (24.12., AI-written, Claude Sonnet 5.5; Added, breaking inside 0.0.x) `PackageSpec::kind` and `PackageSpec::capability_prefixes`: a module declares the capability prefixes it owns (`CapabilityPrefix`: a lowercase word of 1 to 24 characters, no dot; at most 8, sorted, unique; module kind only). The declaration is the plain file `namespaces.toml` of the module (`namespaces_place`, `namespaces_text`), and `check` refuses a package whose file and list differ, or that has the file without a list (`SpecRefusal::BadPrefix`). This crate holds no list of reserved words: the installer checks those and the claims of other publishers.
+- (24.12., AI-written, Claude Sonnet 5.5; Changed) `CapabilityPrefix` refuses a trailing `-` and a `--` (two spellings must never look alike in a guard binding). The package kinds are one closed list (`PackageKind`); the rename `App` to `Program` is a card of the next breaking release.
+
 ## 0.0.1
 
 - Working version, only lightly tested, may change. Written with AI help (Claude Sonnet 5.5).
@@ -13,10 +20,3 @@ Version = tag.
 - (24.12.) The package name and every name it provides, obsoletes or conflicts with must start with `fs-` or be on the written-out list `LEGACY_NAMES` (each with its reason, today only `freesynergy-form-source`): the package manager removes an obsoleted package as root and a provided name is a false dependency, so a package of ours can no longer name `openssh-server` or `sudo` (`SpecRefusal::NotOurName`, rows). `requires` may still name system packages.
 - (24.12.) Split into modules and test files (a file of at most 300 lines, `lib.rs` only modules and re-exports: the rule `rust-rules` of the gates); moves only, no change of behaviour, the same rows.
 - (24.12.) Second commit. `FOREIGN_FS_NAMES`: packages of other projects that also start with `fs-` (today `fs-uae`, with `fs-uae-launcher` below it) are refused as the package name and in provides, obsoletes and conflicts, so a signed package of ours cannot make the package manager remove them as root (the `fs-` prefix stays the floor, the list only narrows it; a name is added with a security row). `is_format_character` is the ONE complete list of the Unicode category `Cf` plus the line and paragraph separators (it replaces the shorter private list; the other crates call it instead of keeping their own). `CheckedSpec`: only `PackageSpec::checked()` makes one, it gives out no `&mut`, so a writer that takes it can never be handed an unchecked description. Rows in `tests/second.rs`. Written with AI help (Claude Sonnet 5.5).
-
-## 0.0.2
-
-Working version, only lightly tested, may change. Breaking inside 0.0.x: every writer sets the two new fields of `PackageSpec`.
-
-- (24.12., AI-written, Claude Sonnet 5.5; Added, breaking inside 0.0.x) `PackageSpec::kind` and `PackageSpec::capability_prefixes`: a module declares the capability prefixes it owns (`CapabilityPrefix`: a lowercase word of 1 to 24 characters, no dot; at most 8, sorted, unique; module kind only). The declaration is the plain file `namespaces.toml` of the module (`namespaces_place`, `namespaces_text`), and `check` refuses a package whose file and list differ, or that has the file without a list (`SpecRefusal::BadPrefix`). This crate holds no list of reserved words: the installer checks those and the claims of other publishers.
-- (24.12., AI-written, Claude Sonnet 5.5; Changed) `CapabilityPrefix` refuses a trailing `-` and a `--` (two spellings must never look alike in a guard binding). The package kinds are one closed list (`PackageKind`); the rename `App` to `Program` is a card of the next breaking release.
