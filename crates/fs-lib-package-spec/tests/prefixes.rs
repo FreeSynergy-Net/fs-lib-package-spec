@@ -41,6 +41,8 @@ fn a_bad_word_is_refused() {
         "Source",
         "1source",
         "-source",
+        "source-",
+        "so--urce",
         "so.urce",
         "sou rce",
         "sourcé",
