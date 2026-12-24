@@ -15,7 +15,7 @@ fn prefix(word: &str) -> CapabilityPrefix {
 fn module(words: &[&str]) -> PackageSpec {
     let prefixes: Vec<CapabilityPrefix> = words.iter().map(|w| prefix(w)).collect();
     let file = SpecFile::file(
-        &namespaces_place("fs-demo"),
+        &namespaces_place("fs-module-demo"),
         namespaces_text(&prefixes).into_bytes(),
         0o644,
         false,
@@ -23,6 +23,7 @@ fn module(words: &[&str]) -> PackageSpec {
     .expect("the place is allowed");
     let mut made = spec(vec![file], Vec::new());
     made.kind = PackageKind::Module;
+    made.name = "fs-module-demo".into();
     made.capability_prefixes = prefixes;
     made
 }

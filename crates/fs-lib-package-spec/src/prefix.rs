@@ -47,9 +47,11 @@ impl CapabilityPrefix {
     }
 }
 
-/// The place of the declaration of the module `name`.
+/// The place of the declaration of the module package `package` (`fs-module-capture` declares in the folder `capture`, the module
+/// name; a package name without the module word keeps its whole name and is refused by the kind rule).
 #[must_use]
-pub fn namespaces_place(name: &str) -> String {
+pub fn namespaces_place(package: &str) -> String {
+    let name = package.strip_prefix("fs-module-").unwrap_or(package);
     format!("/usr/share/freesynergy/modules/{name}/{NAMESPACES_FILE}")
 }
 

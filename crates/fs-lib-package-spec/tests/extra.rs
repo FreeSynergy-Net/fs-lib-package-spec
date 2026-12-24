@@ -28,8 +28,8 @@ fn module_with(extra: &[&str], files: &[(&str, u16)]) -> PackageSpec {
     made
 }
 
-const MODULE_SERVICE: &str = "/usr/libexec/freesynergy/modules/fs-demo/service";
-const TAKE: &str = "/usr/libexec/freesynergy/modules/fs-demo/fs-demo-take";
+const MODULE_SERVICE: &str = "/usr/libexec/freesynergy/modules/demo/service";
+const TAKE: &str = "/usr/libexec/freesynergy/modules/demo/fs-demo-take";
 
 #[test]
 fn extra_binaries_start_with_the_stem_of_the_package_and_match_the_files_both_ways() {
@@ -75,7 +75,8 @@ fn extra_binaries_start_with_the_stem_of_the_package_and_match_the_files_both_wa
     // a package that is not fs-module-/fs-kernel- has no stem
     let mut plain = module_with(&["fs-demo-take"], both);
     plain.name = "fs-demo".into();
-    assert_eq!(plain.check(), Err(SpecRefusal::ExtraBinary(Extra::NoStem)));
+    // the name rule of the kind comes first
+    assert_eq!(plain.check(), Err(SpecRefusal::OutsideKindFolders));
 }
 
 #[test]
@@ -92,4 +93,28 @@ fn only_a_service_row_takes_extra_binaries() {
             "{kind:?}"
         );
     }
+}
+
+#[test]
+fn data_files_beside_the_service_are_free_but_every_executable_must_be_the_service_or_listed() {
+    let data = "/usr/libexec/freesynergy/modules/demo/catalog/commands.json";
+    let service = (MODULE_SERVICE, 0o755);
+    assert_eq!(module_with(&[], &[service, (data, 0o644)]).check(), Ok(()));
+    // an executable that is not listed, or hidden in a subfolder, or in another module's folder
+    let hidden = "/usr/libexec/freesynergy/modules/demo/catalog/tool";
+    let refused = module_with(&[], &[service, (hidden, 0o755)]).check();
+    assert_eq!(
+        refused,
+        Err(SpecRefusal::ExtraBinary(Extra::ListAndFilesDiffer))
+    );
+    let other = "/usr/libexec/freesynergy/modules/other/service";
+    assert_eq!(
+        module_with(&[], &[service, (other, 0o755)]).check(),
+        Err(SpecRefusal::OutsideKindFolders)
+    );
+    // listed without a service next to it
+    assert_eq!(
+        module_with(&["fs-demo-take"], &[(TAKE, 0o755)]).check(),
+        Err(SpecRefusal::ExtraBinary(Extra::ListAndFilesDiffer))
+    );
 }

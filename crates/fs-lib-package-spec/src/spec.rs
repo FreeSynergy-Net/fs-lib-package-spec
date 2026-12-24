@@ -109,11 +109,11 @@ impl PackageSpec {
             if !row.takes_link(&self.name, link.dest()) {
                 return Err(SpecRefusal::OutsideKindFolders);
             }
-            // a kernel package may put exactly ONE kind of link into /usr/bin: named like the package, pointing into its own service
-            // folder (a module and every other kind has no link folder at all)
-            if self.kind == PackageKind::Kernel && link.dest().starts_with("/usr/bin/") {
+            // a link in /usr/bin is named exactly like the package (a program shadows no other command, not even the starter); a
+            // kernel package's link also points into its own service folder (a module and every other kind has no link folder at all)
+            if link.dest().starts_with("/usr/bin/") {
                 let own_service = link.resolved().starts_with(&format!("{MODULES_LIBEXEC}/"));
-                if link.dest() != command || !own_service {
+                if link.dest() != command || (self.kind == PackageKind::Kernel && !own_service) {
                     return Err(SpecRefusal::OutsideKindFolders);
                 }
             }
@@ -121,39 +121,34 @@ impl PackageSpec {
         self.check_extra_binaries(&row)
     }
 
-    /// The extra executables: the list is well formed, and the files of the service folder are exactly the service and the listed names.
+    /// The extra executables: the list is well formed, and every EXECUTABLE file below the service folder is the service itself, directly
+    /// in the folder of the module, or a listed name directly beside it (data files without an x bit are free: the catalog, the texts).
     fn check_extra_binaries(&self, row: &InstallRow) -> Result<(), SpecRefusal> {
         row.extra_binaries(&self.name, &self.extra_binaries)
             .map_err(SpecRefusal::ExtraBinary)?;
-        let Some(libexec) = row.libexec else {
+        let (Some(libexec), Some(name)) = (row.libexec, self.name.strip_prefix(row.prefix)) else {
             return Ok(());
         };
-        let own = format!("{libexec}/");
-        let in_service_folder =
-            |dest: &str| dest.starts_with(&own) && dest[own.len()..].contains('/');
+        let own = format!("{libexec}/{name}/");
         let mut seen = 0;
-        for file in self
-            .files
-            .iter()
-            .filter(|f| f.bytes().is_some() && in_service_folder(f.dest()))
-        {
-            let (folder, name) = file.dest().rsplit_once('/').unwrap_or(("", ""));
-            if name == row.own {
+        for file in self.files.iter().filter(|f| f.bytes().is_some()) {
+            let Some(rel) = file.dest().strip_prefix(&own) else {
+                continue;
+            };
+            if file.mode() & 0o111 == 0 || rel == row.own {
                 continue;
             }
-            let listed = self.extra_binaries.iter().any(|n| n == name);
-            let same_folder = self
-                .files
-                .iter()
-                .any(|f| f.dest() == format!("{folder}/{}", row.own));
-            if !listed || !same_folder || file.mode() & 0o111 == 0 {
+            if rel.contains('/') || !self.extra_binaries.iter().any(|n| n == rel) {
                 return Err(SpecRefusal::ExtraBinary(
                     ExtraBinaryRefusal::ListAndFilesDiffer,
                 ));
             }
             seen += 1;
         }
-        if seen != self.extra_binaries.len() {
+        let service = format!("{own}{}", row.own);
+        let listed_without_service =
+            !self.extra_binaries.is_empty() && !self.files.iter().any(|f| f.dest() == service);
+        if seen != self.extra_binaries.len() || listed_without_service {
             return Err(SpecRefusal::ExtraBinary(
                 ExtraBinaryRefusal::ListAndFilesDiffer,
             ));

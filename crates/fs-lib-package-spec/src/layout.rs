@@ -14,6 +14,8 @@ pub const PROGRAMS_SHARE: &str = "/usr/share/freesynergy/programs";
 pub const MODULES_SHARE: &str = "/usr/share/freesynergy/modules";
 /// The folder of the module services.
 pub const MODULES_LIBEXEC: &str = "/usr/libexec/freesynergy/modules";
+/// The folder of the frontends of the programs.
+pub const FRONTENDS_SHARE: &str = "/usr/share/freesynergy/frontends";
 /// The folder of the operators (signed data).
 pub const OPERATORS_SHARE: &str = "/usr/share/freesynergy/operators";
 /// The folder of the formats (signed data; the Rust checker of a format is linked into its users, not installed).
@@ -32,10 +34,15 @@ const SOUNDS: &str = "/usr/share/sounds";
 /// Whose folder a part has to lie in, below a shared folder.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Inside {
-    /// A folder named like the package (`programs/<package>/...`): two packages can never meet in the shared folder.
+    /// A folder named like the package (`programs/<name>/...` for the package `fs-<name>`, `modules/<name>/...` for `fs-module-<name>`:
+    /// the row's `prefix` is taken off the package name): two packages can never meet in the shared folder.
     OwnName,
-    /// One folder level of its own, any name (`modules/<module>/...` below the service folder: the writer checks that the name is the
-    /// module name of the build, the installer refuses a place another installed package owns).
+    /// Like `OwnName`, and also the one file `<name>.metainfo.xml` directly in the shared folder (the self-description of a module).
+    OwnNameWithMetainfo,
+    /// A folder named exactly like the package (`licenses/<package>/...`).
+    PackageName,
+    /// One folder level of its own, any name (`frontends/<program>/...`: the folder is the name of the PROGRAM the frontend belongs to,
+    /// which the package name does not give; the installer refuses a place another installed package owns).
     OwnFolder,
     /// Anywhere strictly below (a launcher entry, a sound set, a configuration file: their names are checked by the install roots).
     Free,
@@ -63,6 +70,9 @@ pub struct InstallRow {
     pub folders: &'static [Folder],
     /// The folders a package of this kind may put LINKS into besides its `folders` (the command links in `/usr/bin`; never a file there).
     pub link_folders: &'static [Folder],
+    /// What the package name starts with for this kind (`fs-` for a program, `fs-module-` for a module ...): the rest is the name of the
+    /// folder of the package below a shared folder.
+    pub prefix: &'static str,
     /// The folder of the service binary; `None` for a package without a service.
     pub libexec: Option<&'static str>,
     /// The file of the folder that is the program itself (`service`); empty for none.
@@ -85,11 +95,13 @@ pub struct NoInstallRow {
 }
 
 const PROGRAM: InstallRow = InstallRow {
+    prefix: "fs-",
     share: Some(PROGRAMS_SHARE),
     folders: &[
         folder(PROGRAMS_SHARE, Inside::OwnName),
+        folder(FRONTENDS_SHARE, Inside::OwnFolder),
         folder(LAUNCHERS, Inside::Free),
-        folder(LICENSES, Inside::OwnName),
+        folder(LICENSES, Inside::PackageName),
         folder(CONFIG, Inside::Free),
     ],
     link_folders: &[folder(COMMAND_LINKS, Inside::Free)],
@@ -101,13 +113,14 @@ const PROGRAM: InstallRow = InstallRow {
 };
 
 const SERVICE_FOLDERS: &[Folder] = &[
-    folder(MODULES_SHARE, Inside::OwnName),
-    folder(MODULES_LIBEXEC, Inside::OwnFolder),
-    folder(LICENSES, Inside::OwnName),
+    folder(MODULES_SHARE, Inside::OwnNameWithMetainfo),
+    folder(MODULES_LIBEXEC, Inside::OwnName),
+    folder(LICENSES, Inside::PackageName),
     folder(CONFIG, Inside::Free),
 ];
 
 const MODULE: InstallRow = InstallRow {
+    prefix: "fs-module-",
     share: Some(MODULES_SHARE),
     folders: SERVICE_FOLDERS,
     link_folders: &[],
@@ -121,12 +134,14 @@ const MODULE: InstallRow = InstallRow {
 /// A kernel package (the starter, the object host) is a service like a module, and may also put LINKS (never a file) into `/usr/bin`,
 /// each named like the package and pointing into its own libexec folder (see `PackageSpec::check`).
 const KERNEL: InstallRow = InstallRow {
+    prefix: "fs-kernel-",
     link_folders: &[folder(COMMAND_LINKS, Inside::Free)],
     ..MODULE
 };
 
-const fn data(share: &'static str, folders: &'static [Folder]) -> InstallRow {
+const fn data(prefix: &'static str, share: &'static str, folders: &'static [Folder]) -> InstallRow {
     InstallRow {
+        prefix,
         share: Some(share),
         folders,
         link_folders: &[],
@@ -139,32 +154,36 @@ const fn data(share: &'static str, folders: &'static [Folder]) -> InstallRow {
 }
 
 const OPERATOR: InstallRow = data(
+    "fs-operator-",
     OPERATORS_SHARE,
     &[
         folder(OPERATORS_SHARE, Inside::OwnName),
-        folder(LICENSES, Inside::OwnName),
+        folder(LICENSES, Inside::PackageName),
     ],
 );
 const FORMAT: InstallRow = data(
+    "fs-format-",
     FORMATS_SHARE,
     &[
         folder(FORMATS_SHARE, Inside::OwnName),
-        folder(LICENSES, Inside::OwnName),
+        folder(LICENSES, Inside::PackageName),
     ],
 );
 const COMPONENT: InstallRow = data(
+    "fs-component-",
     COMPONENTS_SHARE,
     &[
         folder(COMPONENTS_SHARE, Inside::OwnName),
-        folder(LICENSES, Inside::OwnName),
+        folder(LICENSES, Inside::PackageName),
     ],
 );
 const THEME: InstallRow = data(
+    "fs-theme-",
     THEMES_SHARE,
     &[
         folder(THEMES_SHARE, Inside::OwnName),
         folder(SOUNDS, Inside::Free),
-        folder(LICENSES, Inside::OwnName),
+        folder(LICENSES, Inside::PackageName),
     ],
 );
 
@@ -195,7 +214,16 @@ impl PackageKind {
     }
 }
 
-fn inside(folder: &Folder, package: &str, place: &str, is_dir: bool) -> bool {
+/// Whether `rest` is the folder `name` itself (a folder entry) or lies below it.
+fn below(rest: &str, name: &str, is_dir: bool) -> bool {
+    rest == name && is_dir
+        || rest
+            .strip_prefix(name)
+            .and_then(|below| below.strip_prefix('/'))
+            .is_some_and(|below| !below.is_empty())
+}
+
+fn inside(row: &InstallRow, folder: &Folder, package: &str, place: &str, is_dir: bool) -> bool {
     let Some(rest) = place
         .strip_prefix(folder.path)
         .and_then(|rest| rest.strip_prefix('/'))
@@ -205,13 +233,17 @@ fn inside(folder: &Folder, package: &str, place: &str, is_dir: bool) -> bool {
     match folder.inside {
         Inside::Free => !rest.is_empty(),
         // the folder of the package itself may be a folder entry; anything else lies below it
-        Inside::OwnName => {
-            rest == package && is_dir
-                || rest
-                    .strip_prefix(package)
-                    .and_then(|below| below.strip_prefix('/'))
-                    .is_some_and(|below| !below.is_empty())
-        }
+        Inside::OwnName => package
+            .strip_prefix(row.prefix)
+            .filter(|name| !name.is_empty())
+            .is_some_and(|name| below(rest, name, is_dir)),
+        Inside::OwnNameWithMetainfo => package
+            .strip_prefix(row.prefix)
+            .filter(|name| !name.is_empty())
+            .is_some_and(|name| {
+                below(rest, name, is_dir) || (!is_dir && rest == format!("{name}.metainfo.xml"))
+            }),
+        Inside::PackageName => below(rest, package, is_dir),
         Inside::OwnFolder => match rest.split_once('/') {
             Some((own, below)) => !own.is_empty() && !below.is_empty(),
             None => is_dir && !rest.is_empty(),
@@ -226,7 +258,7 @@ impl InstallRow {
     pub fn takes(&self, package: &str, place: &str, is_dir: bool) -> bool {
         self.folders
             .iter()
-            .any(|f| inside(f, package, place, is_dir))
+            .any(|f| inside(self, f, package, place, is_dir))
     }
 
     /// Whether a LINK of the package may lie at `place`: where a part may lie, or in a `link_folders` folder (`/usr/bin`: the command
@@ -237,6 +269,6 @@ impl InstallRow {
             || self
                 .link_folders
                 .iter()
-                .any(|f| inside(f, package, place, false))
+                .any(|f| inside(self, f, package, place, false))
     }
 }

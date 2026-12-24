@@ -25,15 +25,15 @@ fn a_link_target_is_relative_and_never_climbs() {
 #[test]
 fn a_link_must_point_into_the_package_or_at_the_written_out_list() {
     let file = SpecFile::file(
-        "/usr/share/freesynergy/programs/fs-demo/a",
+        "/usr/share/freesynergy/programs/demo/a",
         vec![1],
         0o644,
         false,
     )
     .unwrap();
-    let dir = SpecFile::dir("/usr/share/freesynergy/programs/fs-demo", 0o755).unwrap();
+    let dir = SpecFile::dir("/usr/share/freesynergy/programs/demo", 0o755).unwrap();
     // beside the link, a file the package holds
-    let own = Link::new("/usr/share/freesynergy/programs/fs-demo/b", "a").unwrap();
+    let own = Link::new("/usr/share/freesynergy/programs/demo/b", "a").unwrap();
     assert!(
         spec(vec![dir.clone(), file.clone()], vec![own])
             .check()
