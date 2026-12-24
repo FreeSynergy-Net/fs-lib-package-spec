@@ -28,15 +28,15 @@ fn spec(files: Vec<SpecFile>, links: Vec<Link>) -> PackageSpec {
 fn setuid_setgid_sticky_and_writable_modes_are_refused() {
     for mode in [0o4755, 0o2755, 0o1755, 0o775, 0o757, 0o666, 0o10_000] {
         assert_eq!(
-            SpecFile::file("/usr/bin/x", Vec::new(), mode, false).unwrap_err(),
+            SpecFile::file("/usr/bin/fs-x", Vec::new(), mode, false).unwrap_err(),
             SpecRefusal::BadMode,
             "{mode:o}"
         );
     }
-    assert!(SpecFile::file("/usr/bin/x", Vec::new(), 0o755, false).is_ok());
-    assert!(SpecFile::dir("/usr/share/x", 0o755).is_ok());
+    assert!(SpecFile::file("/usr/bin/fs-x", Vec::new(), 0o755, false).is_ok());
+    assert!(SpecFile::dir("/usr/share/freesynergy/x", 0o755).is_ok());
     assert_eq!(
-        SpecFile::dir("/usr/share/x", 0o777).unwrap_err(),
+        SpecFile::dir("/usr/share/freesynergy/x", 0o777).unwrap_err(),
         SpecRefusal::BadMode
     );
 }
@@ -87,6 +87,18 @@ fn only_the_install_roots_are_places_a_package_may_fill() {
         "/etc/freesynergy",
         "/usr/binx/y",
         "/etc/freesynergyx/y",
+        // the rest of /usr/share holds code and policy that run as root or in every shell (Advisor3 M1)
+        "/usr/share/polkit-1/rules.d/50-evil.rules",
+        "/usr/share/dbus-1/system.d/evil.conf",
+        "/usr/share/dbus-1/system-services/evil.service",
+        "/usr/share/bash-completion/completions/ls",
+        "/usr/share/X11/xorg.conf.d/evil.conf",
+        "/usr/share/freesynergyx/y",
+        // a name that is not ours in a folder that takes only our names
+        "/usr/bin/ls",
+        "/usr/bin/sh",
+        "/usr/share/applications/evil.desktop",
+        "/usr/share/sounds/other/x.opus",
     ] {
         assert_eq!(
             SpecFile::file(bad, Vec::new(), 0o644, false).unwrap_err(),
@@ -100,10 +112,12 @@ fn only_the_install_roots_are_places_a_package_may_fill() {
         );
     }
     for ok in [
-        "/usr/bin/x",
+        "/usr/bin/fs-x",
         "/usr/libexec/freesynergy/modules/m/service",
-        "/usr/share/tmpl/x",
-        "/usr/share/applications/x.desktop",
+        "/usr/share/freesynergy/x",
+        "/usr/share/applications/net.freesynergy.Demo.desktop",
+        "/usr/share/licenses/p/LICENSE",
+        "/usr/share/sounds/freesynergy-set/a.opus",
         "/etc/freesynergy/x.conf",
     ] {
         assert!(SpecFile::file(ok, Vec::new(), 0o644, false).is_ok(), "{ok}");
@@ -114,13 +128,13 @@ fn only_the_install_roots_are_places_a_package_may_fill() {
 fn a_link_target_is_relative_and_never_climbs() {
     for bad in ["/etc/passwd", "../x", "a/../b", "", "a//b", "./a", "a\0b"] {
         assert_eq!(
-            Link::new("/usr/bin/x", bad).unwrap_err(),
+            Link::new("/usr/bin/fs-x", bad).unwrap_err(),
             SpecRefusal::BadLinkTarget,
             "{bad:?}"
         );
     }
-    assert!(Link::new("/usr/bin/x", "fs-starter").is_ok());
-    assert!(Link::new("/usr/bin/x", "sub/y").is_ok());
+    assert!(Link::new("/usr/bin/fs-x", "fs-starter").is_ok());
+    assert!(Link::new("/usr/bin/fs-x", "sub/y").is_ok());
     assert_eq!(
         Link::new("/tmp/x", "y").unwrap_err(),
         SpecRefusal::ForbiddenPlace
@@ -129,10 +143,10 @@ fn a_link_target_is_relative_and_never_climbs() {
 
 #[test]
 fn a_link_must_point_into_the_package_or_at_the_written_out_list() {
-    let file = SpecFile::file("/usr/share/fs-demo/a", vec![1], 0o644, false).unwrap();
-    let dir = SpecFile::dir("/usr/share/fs-demo", 0o755).unwrap();
+    let file = SpecFile::file("/usr/share/freesynergy/fs-demo/a", vec![1], 0o644, false).unwrap();
+    let dir = SpecFile::dir("/usr/share/freesynergy/fs-demo", 0o755).unwrap();
     // beside the link, a file the package holds
-    let own = Link::new("/usr/share/fs-demo/b", "a").unwrap();
+    let own = Link::new("/usr/share/freesynergy/fs-demo/b", "a").unwrap();
     assert!(
         spec(vec![dir.clone(), file.clone()], vec![own])
             .check()
@@ -146,7 +160,7 @@ fn a_link_must_point_into_the_package_or_at_the_written_out_list() {
             .is_ok()
     );
     // a link at something the package does not hold
-    let out = Link::new("/usr/bin/evil", "sh").unwrap();
+    let out = Link::new("/usr/bin/fs-evil", "sh").unwrap();
     assert_eq!(
         spec(vec![dir, file], vec![out]).check().unwrap_err(),
         SpecRefusal::LinkLeavesThePackage
@@ -155,19 +169,19 @@ fn a_link_must_point_into_the_package_or_at_the_written_out_list() {
 
 #[test]
 fn two_parts_on_one_place_or_a_part_below_a_file_clash() {
-    let a = SpecFile::file("/usr/share/x", vec![1], 0o644, false).unwrap();
-    let again = SpecFile::file("/usr/share/x", vec![2], 0o644, false).unwrap();
+    let a = SpecFile::file("/usr/share/freesynergy/x", vec![1], 0o644, false).unwrap();
+    let again = SpecFile::file("/usr/share/freesynergy/x", vec![2], 0o644, false).unwrap();
     assert_eq!(
         spec(vec![a.clone(), again], vec![]).check().unwrap_err(),
         SpecRefusal::Clash
     );
-    let below = SpecFile::file("/usr/share/x/y", vec![1], 0o644, false).unwrap();
+    let below = SpecFile::file("/usr/share/freesynergy/x/y", vec![1], 0o644, false).unwrap();
     assert_eq!(
         spec(vec![a, below], vec![]).check().unwrap_err(),
         SpecRefusal::Clash
     );
-    let link = Link::new("/usr/share/z", "x").unwrap();
-    let under_link = SpecFile::file("/usr/share/z/q", vec![1], 0o644, false).unwrap();
+    let link = Link::new("/usr/share/freesynergy/z", "x").unwrap();
+    let under_link = SpecFile::file("/usr/share/freesynergy/z/q", vec![1], 0o644, false).unwrap();
     assert_eq!(
         spec(vec![under_link], vec![link]).check().unwrap_err(),
         SpecRefusal::Clash
