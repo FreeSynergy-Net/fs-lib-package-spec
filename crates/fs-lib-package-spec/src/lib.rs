@@ -46,6 +46,8 @@ pub enum SpecRefusal {
     LinkLeavesThePackage,
     /// Two parts claim the same place, or a part lies below a file or a link of the package.
     Clash,
+    /// A name, version, release, architecture or relation word holds a character or a length the formats cannot carry safely.
+    BadWord,
 }
 
 impl fmt::Display for SpecRefusal {
@@ -63,6 +65,9 @@ impl fmt::Display for SpecRefusal {
                 "a link must point at a file of the package (or one on the written-out list)"
             }
             Self::Clash => "two parts claim the same place",
+            Self::BadWord => {
+                "a name, version or relation word holds a character or length that is not allowed"
+            }
         })
     }
 }
@@ -236,16 +241,60 @@ pub struct Req {
     pub kind: ReqKind,
 }
 
-/// One replaced older package: its name, the first version NOT replaced and the kind of its MSI (`app`, `module`, `data`; `None` =
-/// the kind of the new package; the other formats ignore it).
+/// The kinds of release package (a closed set): what an older package was, so a format that names it by kind can find it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum PackageKind {
+    /// A program binary.
+    App,
+    /// A module with its service.
+    Module,
+    /// A data package of a program.
+    Data,
+    /// A frontend of a program.
+    Frontend,
+    /// A resource set (theme, icons, sounds, flows).
+    Set,
+}
+
+impl PackageKind {
+    /// The word of the kind (`app`, `module`, `data`, `frontend`, `set`).
+    #[must_use]
+    pub const fn word(self) -> &'static str {
+        match self {
+            Self::App => "app",
+            Self::Module => "module",
+            Self::Data => "data",
+            Self::Frontend => "frontend",
+            Self::Set => "set",
+        }
+    }
+
+    /// The kind of a word; `None` for any other.
+    #[must_use]
+    pub fn parse(word: &str) -> Option<Self> {
+        [
+            Self::App,
+            Self::Module,
+            Self::Data,
+            Self::Frontend,
+            Self::Set,
+        ]
+        .into_iter()
+        .find(|k| k.word() == word)
+    }
+}
+
+/// One replaced older package: its name, the first version NOT replaced and its kind (`None` = the kind of the new package; the formats
+/// that do not name a package by kind ignore it).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Obsolete {
     /// The name of the older package.
     pub name: String,
     /// The first version that is NOT replaced.
     pub below: String,
-    /// The kind of its MSI.
-    pub kind: Option<String>,
+    /// Its kind.
+    pub kind: Option<PackageKind>,
 }
 
 /// Everything a package needs (data: `noarch`; a module with a binary: its CPU).
@@ -289,8 +338,9 @@ impl PackageSpec {
     /// every link points at a part of the package (or is on [`EXTERNAL_LINK_TARGETS`]).
     ///
     /// # Errors
-    /// [`SpecRefusal::Clash`] or [`SpecRefusal::LinkLeavesThePackage`].
+    /// [`SpecRefusal::BadWord`], [`SpecRefusal::Clash`] or [`SpecRefusal::LinkLeavesThePackage`].
     pub fn check(&self) -> Result<(), SpecRefusal> {
+        self.check_words()?;
         let mut places: Vec<(&str, bool)> = Vec::new();
         for f in &self.files {
             places.push((f.dest(), f.bytes().is_none()));
@@ -319,5 +369,45 @@ impl PackageSpec {
             }
         }
         Ok(())
+    }
+}
+
+/// ONE word floor for every name, version, release, architecture and relation word of the description: 1 to 128 characters of
+/// `A-Z a-z 0-9 + - . _ ~ :`, not starting with `-` or `.`. No space, no line break, no control character, no quote: a value that passes
+/// is safe in a control file, a spec and an XML attribute alike, so no writer needs a guard of its own for it.
+fn word(text: &str) -> Result<(), SpecRefusal> {
+    let plain =
+        |c: char| c.is_ascii_alphanumeric() || matches!(c, '+' | '-' | '.' | '_' | '~' | ':');
+    if text.is_empty()
+        || text.len() > 128
+        || text.starts_with(['-', '.'])
+        || !text.chars().all(plain)
+    {
+        Err(SpecRefusal::BadWord)
+    } else {
+        Ok(())
+    }
+}
+
+impl PackageSpec {
+    fn check_words(&self) -> Result<(), SpecRefusal> {
+        for w in [&self.name, &self.arch, &self.version, &self.release] {
+            word(w)?;
+        }
+        for r in &self.requires {
+            word(&r.name)?;
+            if let Some(v) = &r.at_least {
+                word(v)?;
+            }
+        }
+        for (name, version) in &self.provides {
+            word(name)?;
+            word(version)?;
+        }
+        for o in &self.obsoletes {
+            word(&o.name)?;
+            word(&o.below)?;
+        }
+        self.conflicts.iter().try_for_each(|c| word(c))
     }
 }

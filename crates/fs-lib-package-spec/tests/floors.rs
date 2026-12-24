@@ -1,6 +1,8 @@
 //! Pattern: none (test). The floors of the description: what a package must never do cannot be built.
 
-use fs_lib_package_spec::{Link, PackageSpec, SpecFile, SpecRefusal};
+use fs_lib_package_spec::{
+    Link, Obsolete, PackageKind, PackageSpec, Req, ReqKind, SpecFile, SpecRefusal,
+};
 
 fn spec(files: Vec<SpecFile>, links: Vec<Link>) -> PackageSpec {
     PackageSpec {
@@ -144,4 +146,81 @@ fn two_parts_on_one_place_or_a_part_below_a_file_clash() {
         spec(vec![under_link], vec![link]).check().unwrap_err(),
         SpecRefusal::Clash
     );
+}
+
+#[test]
+fn a_word_with_a_space_a_line_break_a_quote_or_a_control_character_is_refused() {
+    for bad in [
+        "",
+        "a b",
+        "a\nb",
+        "a\rb",
+        "a\"b",
+        "a$(x)",
+        "-x",
+        ".x",
+        "a;b",
+        "a/b",
+        &"x".repeat(129),
+    ] {
+        for field in 0..9 {
+            let mut s = spec(vec![], vec![]);
+            match field {
+                0 => s.name = bad.into(),
+                1 => s.version = bad.into(),
+                2 => s.release = bad.into(),
+                3 => s.arch = bad.into(),
+                4 => {
+                    s.requires = vec![Req {
+                        name: bad.into(),
+                        at_least: None,
+                        kind: ReqKind::Requires,
+                    }];
+                }
+                5 => {
+                    s.requires = vec![Req {
+                        name: "ok".into(),
+                        at_least: Some(bad.into()),
+                        kind: ReqKind::Requires,
+                    }];
+                }
+                6 => s.provides = vec![(bad.into(), "1".into())],
+                7 => s.conflicts = vec![bad.into()],
+                _ => {
+                    s.obsoletes = vec![Obsolete {
+                        name: "o".into(),
+                        below: bad.into(),
+                        kind: None,
+                    }];
+                }
+            }
+            assert_eq!(
+                s.check().unwrap_err(),
+                SpecRefusal::BadWord,
+                "{bad:?} in field {field}"
+            );
+        }
+    }
+    let mut ok = spec(vec![], vec![]);
+    ok.version = "1.2.3~rc.1".into();
+    ok.requires = vec![Req {
+        name: "fs-starter".into(),
+        at_least: Some("0.0.14".into()),
+        kind: ReqKind::Requires,
+    }];
+    assert!(ok.check().is_ok());
+}
+
+#[test]
+fn the_kind_of_a_replaced_package_is_a_closed_set() {
+    for kind in [
+        PackageKind::App,
+        PackageKind::Module,
+        PackageKind::Data,
+        PackageKind::Frontend,
+        PackageKind::Set,
+    ] {
+        assert_eq!(PackageKind::parse(kind.word()), Some(kind));
+    }
+    assert_eq!(PackageKind::parse("nonsense"), None);
 }
