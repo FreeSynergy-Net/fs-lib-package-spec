@@ -42,8 +42,8 @@ pub const INSTALL_ROOTS: [InstallRoot; 7] = [
     ),
     InstallRoot::new(
         "/usr/share/sounds",
-        Some("freesynergy"),
-        "a sound set; only a folder of ours",
+        Some("freesynergy-"),
+        "a sound set; only a folder named `freesynergy-<set>`",
     ),
     InstallRoot::new(
         "/etc/freesynergy",

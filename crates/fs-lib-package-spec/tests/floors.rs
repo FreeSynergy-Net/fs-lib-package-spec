@@ -99,6 +99,7 @@ fn only_the_install_roots_are_places_a_package_may_fill() {
         "/usr/bin/sh",
         "/usr/share/applications/evil.desktop",
         "/usr/share/sounds/other/x.opus",
+        "/usr/share/sounds/freesynergyx/x.opus",
     ] {
         assert_eq!(
             SpecFile::file(bad, Vec::new(), 0o644, false).unwrap_err(),
