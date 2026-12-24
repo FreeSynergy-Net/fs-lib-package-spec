@@ -116,6 +116,9 @@ pub enum SpecRefusal {
     Clash,
     /// A name, version, release, architecture or relation word holds a character or a length the formats cannot carry safely.
     BadWord,
+    /// The summary, license, URL or description holds a control character, a line break where only one line is allowed, a character a
+    /// writer would have to guard, or is longer than its bound.
+    BadText,
 }
 
 impl fmt::Display for SpecRefusal {
@@ -135,6 +138,9 @@ impl fmt::Display for SpecRefusal {
             Self::Clash => "two parts claim the same place",
             Self::BadWord => {
                 "a name, version or relation word holds a character or length that is not allowed"
+            }
+            Self::BadText => {
+                "the summary, license, URL or description holds a control character, a line break, a character or a length that is not allowed"
             }
         })
     }
@@ -403,7 +409,7 @@ impl PackageSpec {
     /// every link points at a part of the package (or is on [`EXTERNAL_LINK_TARGETS`]).
     ///
     /// # Errors
-    /// [`SpecRefusal::BadWord`], [`SpecRefusal::Clash`] or [`SpecRefusal::LinkLeavesThePackage`].
+    /// [`SpecRefusal::BadWord`], [`SpecRefusal::BadText`], [`SpecRefusal::Clash`] or [`SpecRefusal::LinkLeavesThePackage`].
     pub fn check(&self) -> Result<(), SpecRefusal> {
         self.check_words()?;
         let mut places: Vec<(&str, bool)> = Vec::new();
@@ -454,8 +460,67 @@ fn word(text: &str) -> Result<(), SpecRefusal> {
     }
 }
 
+/// The bounds of the free texts: a summary, a license expression, a URL and a description.
+const SUMMARY_MAX: usize = 200;
+const LICENSE_MAX: usize = 128;
+const URL_MAX: usize = 2048;
+const DESCRIPTION_MAX: usize = 16 * 1024;
+
+/// A text of ONE line: 1 to `max` characters, no control character at all (a line break or a tab included), so it cannot start a second
+/// field in a control file, a header or an XML attribute.
+fn one_line(text: &str, max: usize) -> Result<(), SpecRefusal> {
+    if text.trim().is_empty() || text.len() > max || text.chars().any(char::is_control) {
+        Err(SpecRefusal::BadText)
+    } else {
+        Ok(())
+    }
+}
+
+/// The description: several lines, up to the bound; only the line break and the tab are allowed among the control characters.
+fn many_lines(text: &str) -> Result<(), SpecRefusal> {
+    let control = |c: char| c.is_control() && c != '\n' && c != '\t';
+    if text.len() > DESCRIPTION_MAX || text.chars().any(control) {
+        Err(SpecRefusal::BadText)
+    } else {
+        Ok(())
+    }
+}
+
+/// A license expression (an SPDX expression such as `MIT OR Apache-2.0`): letters, digits, space and `. + - ( )`, one line.
+fn license(text: &str) -> Result<(), SpecRefusal> {
+    one_line(text, LICENSE_MAX)?;
+    let plain =
+        |c: char| c.is_ascii_alphanumeric() || matches!(c, ' ' | '.' | '+' | '-' | '(' | ')');
+    if text.chars().all(plain) {
+        Ok(())
+    } else {
+        Err(SpecRefusal::BadText)
+    }
+}
+
+/// An address: `http://` or `https://`, one line, no white space, no quote or angle bracket.
+fn url(text: &str) -> Result<(), SpecRefusal> {
+    one_line(text, URL_MAX)?;
+    let scheme = text.starts_with("http://") || text.starts_with("https://");
+    if scheme
+        && !text
+            .chars()
+            .any(|c| c.is_whitespace() || matches!(c, '"' | '<' | '>'))
+    {
+        Ok(())
+    } else {
+        Err(SpecRefusal::BadText)
+    }
+}
+
 impl PackageSpec {
     fn check_words(&self) -> Result<(), SpecRefusal> {
+        one_line(&self.summary, SUMMARY_MAX)?;
+        many_lines(&self.description)?;
+        license(&self.license)?;
+        if let Some(address) = &self.url {
+            url(address)?;
+        }
         for w in [&self.name, &self.arch, &self.version, &self.release] {
             word(w)?;
         }

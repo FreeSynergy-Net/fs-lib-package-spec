@@ -1,6 +1,6 @@
 [package]
 name = "fs-lib-package-spec"
-description = "The one description of a package (files, links, relations, replaced older packages) that the package file writers (fs-format-rpm, fs-format-deb, fs-format-msi) share, and the one trait PackageFormat they are written behind. Data and a trait only: no file format, no signing, no network"
+description = "The one description of a package (files, links, relations, replaced older packages) that the package file writers (fs-format-rpm, fs-format-deb, fs-format-msi) share. A value only, with the floors a package must keep: no file format, no writer, no signing, no network, no clock"
 version.workspace = true
 authors.workspace = true
 repository.workspace = true

@@ -265,3 +265,55 @@ fn the_kind_of_a_replaced_package_is_a_closed_set() {
     }
     assert_eq!(PackageKind::parse("nonsense"), None);
 }
+
+#[test]
+fn the_free_texts_have_a_floor_each_so_no_writer_can_be_made_to_start_a_second_field() {
+    let refused = |change: &dyn Fn(&mut PackageSpec)| {
+        let mut s = spec(vec![], vec![]);
+        change(&mut s);
+        s.check().unwrap_err() == SpecRefusal::BadText
+    };
+    // the summary is ONE line: no line break, no carriage return, no tab, no escape, no NUL, not empty, bounded
+    for bad in [
+        "a\nX-Evil: yes",
+        "a\rb",
+        "a\tb",
+        "a\u{1b}[31m",
+        "a\0b",
+        "",
+        "   ",
+        &"x".repeat(201),
+    ] {
+        assert!(refused(&|s| s.summary = bad.into()), "summary {bad:?}");
+    }
+    // the license is an expression of plain characters on one line
+    for bad in ["MIT\nX", "MIT;rm", "MIT\"", "<MIT>", "", &"M".repeat(129)] {
+        assert!(refused(&|s| s.license = bad.into()), "license {bad:?}");
+    }
+    // the address is http(s), one line, no white space, quote or angle bracket
+    for bad in [
+        "ftp://x",
+        "https://a b",
+        "https://a\nb",
+        "https://a\"b",
+        "https://a<b>",
+        "javascript:x",
+        "",
+        &format!("https://{}", "a".repeat(2048)),
+    ] {
+        assert!(refused(&|s| s.url = Some(bad.into())), "url {bad:?}");
+    }
+    // the description may hold line breaks and tabs, nothing else of the control characters, and is bounded
+    for bad in ["a\rb", "a\u{1b}b", "a\0b", &"x".repeat(16 * 1024 + 1)] {
+        assert!(
+            refused(&|s| s.description = bad.into()),
+            "description {bad:?}"
+        );
+    }
+    let mut ok = spec(vec![], vec![]);
+    ok.summary = "A thing, with commas".into();
+    ok.license = "MIT OR (Apache-2.0 AND BSD-3-Clause)".into();
+    ok.url = Some("https://example.org/a?b=c&d=e".into());
+    ok.description = "First line.\n\n\tSecond, indented.".into();
+    assert!(ok.check().is_ok());
+}
