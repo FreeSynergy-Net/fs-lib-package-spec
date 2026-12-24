@@ -153,7 +153,7 @@ fn place_parts(place: &str) -> Result<Vec<&str>, SpecRefusal> {
     let Some(rest) = place.strip_prefix('/') else {
         return Err(SpecRefusal::BadPlace);
     };
-    if place.len() > PLACE_MAX || place.contains('\0') || rest.is_empty() {
+    if place.len() > PLACE_MAX || rest.is_empty() || place.chars().any(unsafe_in_name) {
         return Err(SpecRefusal::BadPlace);
     }
     let parts: Vec<&str> = rest.split('/').collect();
@@ -258,7 +258,7 @@ impl Link {
         place_parts(dest)?;
         let plain = !target.is_empty()
             && target.len() <= PLACE_MAX
-            && !target.contains('\0')
+            && !target.chars().any(unsafe_in_name)
             && !target.starts_with('/')
             && target
                 .split('/')
@@ -469,7 +469,7 @@ const DESCRIPTION_MAX: usize = 16 * 1024;
 /// A text of ONE line: 1 to `max` characters, no control character at all (a line break or a tab included), so it cannot start a second
 /// field in a control file, a header or an XML attribute.
 fn one_line(text: &str, max: usize) -> Result<(), SpecRefusal> {
-    if text.trim().is_empty() || text.len() > max || text.chars().any(char::is_control) {
+    if text.trim().is_empty() || text.len() > max || text.chars().any(hostile) {
         Err(SpecRefusal::BadText)
     } else {
         Ok(())
@@ -478,7 +478,7 @@ fn one_line(text: &str, max: usize) -> Result<(), SpecRefusal> {
 
 /// The description: several lines, up to the bound; only the line break and the tab are allowed among the control characters.
 fn many_lines(text: &str) -> Result<(), SpecRefusal> {
-    let control = |c: char| c.is_control() && c != '\n' && c != '\t';
+    let control = |c: char| hostile(c) && c != '\n' && c != '\t';
     if text.len() > DESCRIPTION_MAX || text.chars().any(control) {
         Err(SpecRefusal::BadText)
     } else {
@@ -540,4 +540,30 @@ impl PackageSpec {
         }
         self.conflicts.iter().try_for_each(|c| word(c))
     }
+}
+
+/// A character that must not reach a header, a control file, a spec text or an XML attribute: every control character (a line break and a
+/// tab included), and the invisible format characters that change how text is shown or break a line (the bidirectional marks and
+/// overrides, the zero-width marks, the line and paragraph separators, the byte order mark).
+fn hostile(c: char) -> bool {
+    c.is_control()
+        || matches!(
+            c,
+            '\u{200B}'..='\u{200F}'
+                | '\u{2028}'..='\u{202E}'
+                | '\u{2060}'..='\u{2064}'
+                | '\u{2066}'..='\u{2069}'
+                | '\u{061C}'
+                | '\u{FEFF}'
+        )
+}
+
+/// A character a place or a link target must not hold: the hostile ones above, and the characters a text form of a package (an RPM
+/// `%files` list, a conffiles list) reads as more than a name: `%`, the glob characters `* ? [ ] { }`, the quotes and the backslash.
+fn unsafe_in_name(c: char) -> bool {
+    hostile(c)
+        || matches!(
+            c,
+            '%' | '*' | '?' | '[' | ']' | '{' | '}' | '"' | '\'' | '`' | '\\'
+        )
 }

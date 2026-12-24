@@ -317,3 +317,79 @@ fn the_free_texts_have_a_floor_each_so_no_writer_can_be_made_to_start_a_second_f
     ok.description = "First line.\n\n\tSecond, indented.".into();
     assert!(ok.check().is_ok());
 }
+
+#[test]
+fn a_place_or_link_target_cannot_hold_what_a_text_form_reads_as_more_than_a_name() {
+    // control characters (a line break could end a line of a files list and start a scriptlet), the bidirectional and zero-width marks,
+    // `%` macros, glob characters, quotes, backslash
+    let classes = [
+        "\n", "\r", "\t", "\u{1b}", "\0", "\u{202E}", "\u{2066}", "\u{200B}", "\u{2028}",
+        "\u{FEFF}", "%", "*", "?", "[", "]", "{", "}", "\"", "'", "`", "\\",
+    ];
+    for c in classes {
+        let place = format!("/usr/share/freesynergy/a{c}b");
+        assert_eq!(
+            SpecFile::file(&place, Vec::new(), 0o644, false).unwrap_err(),
+            SpecRefusal::BadPlace,
+            "{c:?} in a file place"
+        );
+        assert_eq!(
+            SpecFile::dir(&place, 0o755).unwrap_err(),
+            SpecRefusal::BadPlace,
+            "{c:?} in a folder place"
+        );
+        assert_eq!(
+            Link::new(&place, "x").unwrap_err(),
+            SpecRefusal::BadPlace,
+            "{c:?} in a link place"
+        );
+        assert_eq!(
+            Link::new("/usr/bin/fs-x", &format!("a{c}b")).unwrap_err(),
+            SpecRefusal::BadLinkTarget,
+            "{c:?} in a link target"
+        );
+    }
+    // a plain name with a dash, dot, underscore, plus, tilde, at sign and colon stays
+    assert!(
+        SpecFile::file(
+            "/usr/share/freesynergy/a-b_c.d+e~f@g:h",
+            Vec::new(),
+            0o644,
+            false
+        )
+        .is_ok()
+    );
+}
+
+#[test]
+fn the_invisible_format_characters_are_refused_in_the_single_line_texts_and_the_description() {
+    let bad = [
+        "a\u{202E}b",
+        "a\u{2066}b",
+        "a\u{200B}b",
+        "a\u{2028}b",
+        "a\u{2029}b",
+        "a\u{FEFF}b",
+        "a\u{200F}b",
+    ];
+    for text in bad {
+        let mut s = spec(vec![], vec![]);
+        s.summary = text.into();
+        assert_eq!(
+            s.check().unwrap_err(),
+            SpecRefusal::BadText,
+            "summary {text:?}"
+        );
+        let mut s = spec(vec![], vec![]);
+        s.description = text.into();
+        assert_eq!(
+            s.check().unwrap_err(),
+            SpecRefusal::BadText,
+            "description {text:?}"
+        );
+    }
+    // a plain non-ASCII letter is text, not hostile
+    let mut s = spec(vec![], vec![]);
+    s.summary = "Zeichnen für Vektoren".into();
+    assert!(s.check().is_ok());
+}
