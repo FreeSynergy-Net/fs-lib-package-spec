@@ -35,7 +35,7 @@ pub enum SpecRefusal {
     /// a command link ...).
     OutsideKindFolders,
     /// The extra executables of a module or kernel package are refused (see [`ExtraBinaryRefusal`]).
-    ExtraBinary(crate::layout::ExtraBinaryRefusal),
+    ExtraBinary(crate::extra::ExtraBinaryRefusal),
 }
 
 impl fmt::Display for SpecRefusal {

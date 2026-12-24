@@ -1,7 +1,8 @@
 //! Pattern: Value Object - The description of one package and the checks over the whole of it.
 
+use crate::extra::ExtraBinaryRefusal;
 use crate::file::{Link, SpecFile};
-use crate::layout::{ExtraBinaryRefusal, InstallRow, MODULES_LIBEXEC};
+use crate::layout::{InstallRow, MODULES_LIBEXEC};
 use crate::prefix::{CapabilityPrefix, MAX_PREFIXES, namespaces_place, namespaces_text};
 use crate::refusal::SpecRefusal;
 use crate::relation::{Obsolete, PackageKind, Req};
@@ -127,7 +128,7 @@ impl PackageSpec {
         let Some(libexec) = row.libexec else {
             return Ok(());
         };
-        let own = format!("{}/", libexec);
+        let own = format!("{libexec}/");
         let in_service_folder =
             |dest: &str| dest.starts_with(&own) && dest[own.len()..].contains('/');
         let mut seen = 0;
