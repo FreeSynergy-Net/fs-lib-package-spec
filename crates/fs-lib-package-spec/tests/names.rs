@@ -7,16 +7,13 @@ use fs_lib_package_spec::{Obsolete, PackageKind, PackageSpec, Req, ReqKind, Spec
 
 #[test]
 fn the_kind_of_a_replaced_package_is_a_closed_set() {
-    for kind in [
-        PackageKind::App,
-        PackageKind::Module,
-        PackageKind::Data,
-        PackageKind::Frontend,
-        PackageKind::Set,
-    ] {
+    for kind in PackageKind::ALL {
         assert_eq!(PackageKind::parse(kind.word()), Some(kind));
     }
     assert_eq!(PackageKind::parse("nonsense"), None);
+    for old in ["app", "data", "frontend", "set"] {
+        assert_eq!(PackageKind::parse(old), None, "{old}");
+    }
 }
 
 #[test]

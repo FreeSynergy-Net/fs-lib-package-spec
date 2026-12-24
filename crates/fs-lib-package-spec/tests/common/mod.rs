@@ -19,7 +19,7 @@ pub fn spec(files: Vec<SpecFile>, links: Vec<Link>) -> PackageSpec {
         obsoletes: Vec::new(),
         conflicts: Vec::new(),
         source_date: 0,
-        kind: PackageKind::Data,
+        kind: PackageKind::Library,
         capability_prefixes: Vec::new(),
     }
 }

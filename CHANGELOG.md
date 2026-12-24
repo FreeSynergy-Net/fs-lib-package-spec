@@ -2,6 +2,12 @@
 
 Version = tag.
 
+## 0.1.0
+
+Working version, only lightly tested, may change. Breaking: the closed set `PackageKind` changed.
+
+- (24.12., AI-written, Claude Sonnet 5.5; Changed, breaking) `PackageKind` is exactly the nine package kinds: `Program`, `Module`, `Operator`, `Library`, `Format`, `Component`, `Theme`, `Kernel`, `Tool` (words lower-case: `program`, `module`, ...; `PackageKind::ALL` lists them). `App`, `Data`, `Frontend` and `Set` are gone, with no parser alias. It is the one type of `PackageSpec::kind` and of `Obsolete::kind`. The catalog word `service` is not a kind. A writer that names an OLDER package writes the mapped new kind: app -> program, set -> theme, frontend -> program (it belongs to its program), data -> the kind of the carrier, or `None` (the kind of the new package) where unknown.
+
 ## 0.0.2
 
 Working version, only lightly tested, may change. Breaking inside 0.0.x: every writer sets the two new fields of `PackageSpec`.

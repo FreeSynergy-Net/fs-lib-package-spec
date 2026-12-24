@@ -77,12 +77,7 @@ fn more_than_eight_unsorted_or_duplicate_prefixes_are_refused() {
 
 #[test]
 fn only_a_module_may_declare() {
-    for kind in [
-        PackageKind::App,
-        PackageKind::Data,
-        PackageKind::Frontend,
-        PackageKind::Set,
-    ] {
+    for kind in PackageKind::ALL.into_iter().filter(|k| *k != PackageKind::Module) {
         let mut other = module(&["source"]);
         other.kind = kind;
         assert_eq!(

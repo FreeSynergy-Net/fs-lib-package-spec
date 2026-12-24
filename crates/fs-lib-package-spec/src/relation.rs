@@ -21,47 +21,65 @@ pub struct Req {
     pub kind: ReqKind,
 }
 
-/// The kinds of release package (a closed set): what an older package was, so a format that names it by kind can find it.
+/// The nine kinds of package (a closed set): what a package is, and what an older package was, so a format that names it by kind can
+/// find it. One type for the kind of a package and for the kind of a replaced one. The catalog word `service` is NOT one of them.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum PackageKind {
-    /// A program binary.
-    App,
-    /// A module with its service.
+    /// A program: description, manifest, texts, packaging; no code of its own.
+    Program,
+    /// A module (it carries code).
     Module,
-    /// A data package of a program.
-    Data,
-    /// A frontend of a program.
-    Frontend,
-    /// A resource set (theme, icons, sounds, flows).
-    Set,
+    /// An operator (a container of objects that decides).
+    Operator,
+    /// A library.
+    Library,
+    /// A format (reads and writes one foreign format).
+    Format,
+    /// A component of the display.
+    Component,
+    /// A theme.
+    Theme,
+    /// A kernel part.
+    Kernel,
+    /// A tool.
+    Tool,
 }
 
 impl PackageKind {
-    /// The word of the kind (`app`, `module`, `data`, `frontend`, `set`).
+    /// Every kind, in the order of the enum.
+    pub const ALL: [Self; 9] = [
+        Self::Program,
+        Self::Module,
+        Self::Operator,
+        Self::Library,
+        Self::Format,
+        Self::Component,
+        Self::Theme,
+        Self::Kernel,
+        Self::Tool,
+    ];
+
+    /// The word of the kind (`program`, `module`, `operator`, `library`, `format`, `component`, `theme`, `kernel`, `tool`).
     #[must_use]
     pub const fn word(self) -> &'static str {
         match self {
-            Self::App => "app",
+            Self::Program => "program",
             Self::Module => "module",
-            Self::Data => "data",
-            Self::Frontend => "frontend",
-            Self::Set => "set",
+            Self::Operator => "operator",
+            Self::Library => "library",
+            Self::Format => "format",
+            Self::Component => "component",
+            Self::Theme => "theme",
+            Self::Kernel => "kernel",
+            Self::Tool => "tool",
         }
     }
 
-    /// The kind of a word; `None` for any other.
+    /// The kind of a word; `None` for any other (there is no alias for an older word).
     #[must_use]
     pub fn parse(word: &str) -> Option<Self> {
-        [
-            Self::App,
-            Self::Module,
-            Self::Data,
-            Self::Frontend,
-            Self::Set,
-        ]
-        .into_iter()
-        .find(|k| k.word() == word)
+        Self::ALL.into_iter().find(|k| k.word() == word)
     }
 }
 
