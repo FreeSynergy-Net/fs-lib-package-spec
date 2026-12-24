@@ -14,7 +14,7 @@ pub const PREFIX_MAX_LEN: usize = 24;
 /// The file name of the declaration, below the share folder of the module.
 pub const NAMESPACES_FILE: &str = "namespaces.toml";
 
-/// One declared capability prefix: a lowercase word `[a-z][a-z0-9-]*`, 1 to [`PREFIX_MAX_LEN`] characters, no dot.
+/// One declared capability prefix: a lowercase word `[a-z][a-z0-9-]*`, 1 to [`PREFIX_MAX_LEN`] characters, no dot, no `-` last, no `--`.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct CapabilityPrefix(String);
 
@@ -22,12 +22,14 @@ impl CapabilityPrefix {
     /// The prefix `word`.
     ///
     /// # Errors
-    /// [`SpecRefusal::BadPrefix`]: empty, too long, a dot, an uppercase letter, a digit or `-` first, or any other character (ASCII only, so
+    /// [`SpecRefusal::BadPrefix`]: empty, too long, a dot, an uppercase letter, a digit or `-` first, a `-` last or a `--`, or any other character (ASCII only, so
     /// no invisible character can be in it).
     pub fn new(word: &str) -> Result<Self, SpecRefusal> {
         let bytes = word.as_bytes();
         let shaped = (1..=PREFIX_MAX_LEN).contains(&bytes.len())
             && bytes[0].is_ascii_lowercase()
+            && !word.ends_with('-')
+            && !word.contains("--")
             && bytes
                 .iter()
                 .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || *b == b'-');
