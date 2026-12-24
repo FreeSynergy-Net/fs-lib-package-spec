@@ -14,6 +14,7 @@ mod file;
 mod format_char;
 mod owned;
 mod place;
+mod prefix;
 mod refusal;
 mod relation;
 mod roots;
@@ -24,6 +25,10 @@ pub use checked::CheckedSpec;
 pub use file::{Link, SpecFile};
 pub use format_char::is_format_character;
 pub use owned::{FOREIGN_FS_NAMES, LEGACY_NAMES, OWNED_PREFIX};
+pub use prefix::{
+    CapabilityPrefix, MAX_PREFIXES, NAMESPACES_FILE, PREFIX_MAX_LEN, namespaces_place,
+    namespaces_text,
+};
 pub use refusal::SpecRefusal;
 pub use relation::{Obsolete, PackageKind, Req, ReqKind};
 pub use roots::{EXTERNAL_LINK_TARGETS, INSTALL_ROOTS, InstallRoot};

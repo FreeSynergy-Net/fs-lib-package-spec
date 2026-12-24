@@ -1,8 +1,9 @@
 //! Pattern: Value Object - The description of one package and the checks over the whole of it.
 
 use crate::file::{Link, SpecFile};
+use crate::prefix::{CapabilityPrefix, MAX_PREFIXES, namespaces_place, namespaces_text};
 use crate::refusal::SpecRefusal;
-use crate::relation::{Obsolete, Req};
+use crate::relation::{Obsolete, PackageKind, Req};
 use crate::roots::EXTERNAL_LINK_TARGETS;
 
 /// Everything a package needs (data: `noarch`; a module with a binary: its CPU).
@@ -39,6 +40,11 @@ pub struct PackageSpec {
     /// Seconds since 1970 for a reproducible package (`SOURCE_DATE_EPOCH`). Always given: a writer never reads a clock, so it compiles
     /// for `wasm32-unknown-unknown` and the same description gives the same bytes.
     pub source_date: u32,
+    /// What the package is: only a module may declare capability prefixes.
+    pub kind: PackageKind,
+    /// The capability prefixes a module declares, sorted, without a duplicate, at most [`MAX_PREFIXES`]. They travel as the file
+    /// `namespaces.toml` of the module (see [`namespaces_place`], [`namespaces_text`]), which must be in `files` with exactly those bytes.
+    pub capability_prefixes: Vec<CapabilityPrefix>,
 }
 
 impl PackageSpec {
@@ -49,6 +55,7 @@ impl PackageSpec {
     /// [`SpecRefusal::BadWord`], [`SpecRefusal::NotOurName`], [`SpecRefusal::BadText`], [`SpecRefusal::Clash`] or [`SpecRefusal::LinkLeavesThePackage`].
     pub fn check(&self) -> Result<(), SpecRefusal> {
         self.check_words()?;
+        self.check_prefixes()?;
         let mut places: Vec<(&str, bool)> = Vec::new();
         for f in &self.files {
             places.push((f.dest(), f.bytes().is_none()));
@@ -75,6 +82,36 @@ impl PackageSpec {
             if !own && !EXTERNAL_LINK_TARGETS.contains(&there.as_str()) {
                 return Err(SpecRefusal::LinkLeavesThePackage);
             }
+        }
+        Ok(())
+    }
+}
+
+impl PackageSpec {
+    /// The capability prefixes: only a module has any, they are sorted and unique, and the package carries the declaration file with
+    /// exactly their bytes (a file of that place without a list is refused too, so the file and the list can never differ).
+    fn check_prefixes(&self) -> Result<(), SpecRefusal> {
+        let place = namespaces_place(&self.name);
+        let carried = self.files.iter().find(|f| f.dest() == place);
+        if self.capability_prefixes.is_empty() {
+            return if carried.is_some() {
+                Err(SpecRefusal::BadPrefix)
+            } else {
+                Ok(())
+            };
+        }
+        let in_order = self
+            .capability_prefixes
+            .windows(2)
+            .all(|pair| pair[0] < pair[1]);
+        let text = namespaces_text(&self.capability_prefixes);
+        let same = carried.and_then(SpecFile::bytes) == Some(text.as_bytes());
+        if self.kind != PackageKind::Module
+            || self.capability_prefixes.len() > MAX_PREFIXES
+            || !in_order
+            || !same
+        {
+            return Err(SpecRefusal::BadPrefix);
         }
         Ok(())
     }

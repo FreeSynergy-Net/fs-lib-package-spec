@@ -26,6 +26,9 @@ pub enum SpecRefusal {
     /// The summary, license, URL or description holds a control character, a line break where only one line is allowed, a character a
     /// writer would have to guard, or is longer than its bound.
     BadText,
+    /// A capability prefix is not a lowercase word of 1 to 24 characters, there are more than eight, they are not sorted and unique, a
+    /// package that is not a module declares one, or the declaration file is missing, differs from the list, or exists without one.
+    BadPrefix,
 }
 
 impl fmt::Display for SpecRefusal {
@@ -51,6 +54,9 @@ impl fmt::Display for SpecRefusal {
             }
             Self::BadText => {
                 "the summary, license, URL or description holds a control character, a line break, a character or a length that is not allowed"
+            }
+            Self::BadPrefix => {
+                "the capability prefixes must be sorted lowercase words, at most eight, only for a module, and match the namespaces.toml of the package"
             }
         })
     }

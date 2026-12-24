@@ -1,6 +1,6 @@
 //! The shared description the floors are tried on.
 
-use fs_lib_package_spec::{Link, PackageSpec, SpecFile};
+use fs_lib_package_spec::{Link, PackageKind, PackageSpec, SpecFile};
 
 pub fn spec(files: Vec<SpecFile>, links: Vec<Link>) -> PackageSpec {
     PackageSpec {
@@ -19,5 +19,7 @@ pub fn spec(files: Vec<SpecFile>, links: Vec<Link>) -> PackageSpec {
         obsoletes: Vec::new(),
         conflicts: Vec::new(),
         source_date: 0,
+        kind: PackageKind::Data,
+        capability_prefixes: Vec::new(),
     }
 }
