@@ -32,7 +32,7 @@ pub enum PackageKind {
     Module,
     /// An operator (a container of objects that decides).
     Operator,
-    /// A library. An interim kind: libraries are linked at build and are never end-user packages.
+    /// A library. An interim kind: a library names its future home and moves there. It is linked at build, never installed (no install row).
     Library,
     /// A format (reads and writes one foreign format).
     Format,
@@ -42,7 +42,7 @@ pub enum PackageKind {
     Theme,
     /// A kernel part.
     Kernel,
-    /// A tool. An interim kind: tools run in CI and are never end-user packages.
+    /// A tool. An interim kind: modules are the tools, so a tool names the module it becomes. It runs in CI, never installed (no install row).
     Tool,
 }
 
