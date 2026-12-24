@@ -12,6 +12,7 @@
 mod checked;
 mod file;
 mod format_char;
+mod layout;
 mod owned;
 mod place;
 mod prefix;
@@ -24,6 +25,10 @@ mod text;
 pub use checked::CheckedSpec;
 pub use file::{Link, SpecFile};
 pub use format_char::is_format_character;
+pub use layout::{
+    COMPONENTS_SHARE, FORMATS_SHARE, InstallRow, MODULES_LIBEXEC, MODULES_SHARE, NoInstallRow,
+    OPERATORS_SHARE, PROGRAMS_SHARE,
+};
 pub use owned::{FOREIGN_FS_NAMES, LEGACY_NAMES, OWNED_PREFIX};
 pub use prefix::{
     CapabilityPrefix, MAX_PREFIXES, NAMESPACES_FILE, PREFIX_MAX_LEN, namespaces_place,
