@@ -113,7 +113,7 @@ fn a_part_lies_in_the_folder_of_the_package_itself_never_in_another_ones_or_the_
             one(kind, place),
             Err(SpecRefusal::OutsideKindFolders),
             "{place}"
-        )
+        );
     };
     refused(PackageKind::Program, "/usr/share/freesynergy/programs/a");
     refused(
