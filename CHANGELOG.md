@@ -6,3 +6,4 @@ Version = tag.
 
 - Working version, only lightly tested, may change. Written with AI help (Claude Sonnet 5.5).
 - First slice (AI-written, Claude Sonnet 5.5, C15; Added): `PackageSpec` (with `SpecFile`, `Link`, `Req`, `ReqKind`, `Obsolete`) and the trait `PackageFormat`, moved from `fs-blueprint` (`rpm_spec.rs`, `package_format.rs`); `RpmSpec` is renamed `PackageSpec`.
+- (24.12., Advisor1 N1/N3, Advisor3 MUST) `PackageSpec::check` holds ONE word floor for name, arch, version, release and every relation word (1 to 128 of `A-Za-z0-9+-._~:`, not starting with `-` or `.`); `PackageKind` (closed set) replaces the free word of `Obsolete::kind`; the places a package may fill are an ALLOW-list (`INSTALL_ROOTS`: `/usr/bin`, `/usr/libexec/freesynergy`, `/usr/share`, `/etc/freesynergy`), not a deny-list: `/etc/ld.so.preload`, `/etc/sudoers.d`, `/etc/cron.d`, `/etc/systemd`, `/usr/lib`, `/root`, `/boot`, `/var` and the temporary, device and run places are refused (row).

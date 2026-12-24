@@ -11,16 +11,14 @@
 
 use std::fmt;
 
-/// Places a package never installs into: temporary, device, run and kernel-view places (the same floor as the places of `fs-kernel-os`).
-const FORBIDDEN_PLACES: [&str; 8] = [
-    "/tmp",
-    "/var/tmp",
-    "/dev",
-    "/run",
-    "/var/run",
-    "/proc",
-    "/sys",
-    "/var/lock",
+/// The ONLY places a package may install into (an allow-list, as data, one place): a package installs as root, so anything not below one
+/// of these is refused (`/etc/ld.so.preload`, `/etc/sudoers.d`, `/etc/cron.d`, `/etc/systemd`, `/usr/lib`, `/root`, `/boot`, `/var`, the
+/// temporary, device and run places ...). The root itself is a folder of the system, never a part of a package.
+pub const INSTALL_ROOTS: [&str; 4] = [
+    "/usr/bin",
+    "/usr/libexec/freesynergy",
+    "/usr/share",
+    "/etc/freesynergy",
 ];
 
 /// The links that may point OUT of the package's own files: written out here, one place. A command link `/usr/bin/<command>` points at
@@ -36,7 +34,7 @@ const PLACE_MAX: usize = 1024;
 pub enum SpecRefusal {
     /// The place is not an absolute path of plain parts (empty part, `.`, `..`, NUL, too long).
     BadPlace,
-    /// The place lies in a temporary, device, run or kernel-view place.
+    /// The place is not below one of the [`INSTALL_ROOTS`].
     ForbiddenPlace,
     /// The mode has a setuid, setgid or sticky bit, or can be written by the group or others, or is more than the permission bits.
     BadMode,
@@ -89,9 +87,9 @@ fn place_parts(place: &str) -> Result<Vec<&str>, SpecRefusal> {
     {
         return Err(SpecRefusal::BadPlace);
     }
-    if FORBIDDEN_PLACES
+    if !INSTALL_ROOTS
         .iter()
-        .any(|f| place == *f || place.starts_with(&format!("{f}/")))
+        .any(|root| place.starts_with(&format!("{root}/")))
     {
         return Err(SpecRefusal::ForbiddenPlace);
     }

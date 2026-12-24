@@ -61,27 +61,53 @@ fn a_place_must_be_an_absolute_path_of_plain_parts() {
 }
 
 #[test]
-fn temporary_device_run_and_kernel_places_are_refused() {
+fn only_the_install_roots_are_places_a_package_may_fill() {
     for bad in [
         "/tmp/x",
         "/var/tmp/x",
         "/dev/x",
         "/run/x",
-        "/var/run/x",
         "/proc/x",
         "/sys/x",
-        "/dev",
+        "/etc/ld.so.preload",
+        "/etc/sudoers.d/x",
+        "/etc/cron.d/x",
+        "/etc/systemd/system/x.service",
+        "/etc/passwd",
+        "/usr/lib/systemd/system/x",
+        "/usr/sbin/x",
+        "/root/.ssh/authorized_keys",
+        "/boot/x",
+        "/var/lib/x",
+        "/home/x",
+        "/lib/x",
+        "/opt/x",
+        "/usr/bin",
+        "/usr/share",
+        "/etc/freesynergy",
+        "/usr/binx/y",
+        "/etc/freesynergyx/y",
     ] {
         assert_eq!(
             SpecFile::file(bad, Vec::new(), 0o644, false).unwrap_err(),
             SpecRefusal::ForbiddenPlace,
             "{bad}"
         );
+        assert_eq!(
+            SpecFile::dir(bad, 0o755).unwrap_err(),
+            SpecRefusal::ForbiddenPlace,
+            "{bad}"
+        );
     }
-    // a place that only STARTS with the same letters is fine
-    assert!(SpecFile::file("/usr/share/tmpl/x", Vec::new(), 0o644, false).is_ok());
-    assert!(SpecFile::file("/usr/share/devices/x", Vec::new(), 0o644, false).is_ok());
-    assert!(SpecFile::file("/devices/x", Vec::new(), 0o644, false).is_ok());
+    for ok in [
+        "/usr/bin/x",
+        "/usr/libexec/freesynergy/modules/m/service",
+        "/usr/share/tmpl/x",
+        "/usr/share/applications/x.desktop",
+        "/etc/freesynergy/x.conf",
+    ] {
+        assert!(SpecFile::file(ok, Vec::new(), 0o644, false).is_ok(), "{ok}");
+    }
 }
 
 #[test]
